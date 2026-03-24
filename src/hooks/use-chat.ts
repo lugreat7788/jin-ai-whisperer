@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback } from "react";
-import { Message, streamChat } from "@/lib/chat";
+import { Message, Attachment, streamChat } from "@/lib/chat";
 import { toast } from "sonner";
 
 interface UseChatOptions {
@@ -11,10 +11,14 @@ export function useChat({ onMessageComplete }: UseChatOptions = {}) {
   const [isLoading, setIsLoading] = useState(false);
   const abortRef = useRef(false);
 
-  const send = useCallback(async (input: string) => {
-    if (!input.trim() || isLoading) return;
+  const send = useCallback(async (input: string, attachments?: Attachment[]) => {
+    if ((!input.trim() && !attachments?.length) || isLoading) return;
 
-    const userMsg: Message = { role: "user", content: input.trim() };
+    const userMsg: Message = {
+      role: "user",
+      content: input.trim(),
+      attachments: attachments?.length ? attachments : undefined,
+    };
     const newMessages = [...messages, userMsg];
     setMessages(newMessages);
     setIsLoading(true);

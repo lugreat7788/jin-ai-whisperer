@@ -270,7 +270,7 @@ const Index = () => {
 
         {/* Input */}
         <div className="flex-shrink-0 border-t border-border px-4 py-3 bg-card/30 backdrop-blur-sm">
-          <ChatInput onSend={send} isLoading={isLoading} />
+          <ChatInput onSend={send} isLoading={isLoading} userId={user?.id} />
         </div>
       </div>
 
