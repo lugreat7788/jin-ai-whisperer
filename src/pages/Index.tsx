@@ -3,6 +3,7 @@ import { useChat } from "@/hooks/use-chat";
 import { ChatMessage } from "@/components/ChatMessage";
 import { ChatInput } from "@/components/ChatInput";
 import { Trash2, TrendingUp } from "lucide-react";
+import { SidebarTrigger } from "@/components/ui/sidebar";
 
 const QUICK_PROMPTS = [
   "英伟达现在能买吗？",
