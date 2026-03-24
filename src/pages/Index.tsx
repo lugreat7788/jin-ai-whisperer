@@ -77,7 +77,8 @@ const Index = () => {
 
   const [authOpen, setAuthOpen] = useState(false);
   const activeConvRef = useRef<string | null>(null);
-  const randomPrompts = useMemo(() => pickRandomPrompts(), []);
+  const [randomPrompts, setRandomPrompts] = useState(() => pickRandomPrompts());
+  const refreshPrompts = useCallback(() => setRandomPrompts(pickRandomPrompts()), []);
 
   const handleMessageComplete = useCallback(
     async (userMsg: Message, assistantMsg: Message) => {
