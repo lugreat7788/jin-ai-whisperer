@@ -18,7 +18,9 @@ import {
   Shield, TrendingUp, Target, BookOpen, Plus, Trash2,
   MessageSquare, LogIn, LogOut, Layers, BarChart3,
   AlertTriangle, Landmark, Brain, DollarSign, Crosshair,
+  Search, X,
 } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import type { Conversation } from "@/hooks/use-conversations";
 import type { User } from "@supabase/supabase-js";
 
