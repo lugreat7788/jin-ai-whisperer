@@ -1,6 +1,6 @@
 import ReactMarkdown from "react-markdown";
 import { Message } from "@/lib/chat";
-import { User, Bot } from "lucide-react";
+import { User, Bot, FileText, ExternalLink } from "lucide-react";
 
 interface ChatMessageProps {
   message: Message;
@@ -24,8 +24,44 @@ export function ChatMessage({ message, isStreaming }: ChatMessageProps) {
             : "bg-card border border-border rounded-bl-md"
         }`}
       >
+        {/* Attachments */}
+        {message.attachments && message.attachments.length > 0 && (
+          <div className="flex flex-wrap gap-2 mb-2">
+            {message.attachments.map((att, i) =>
+              att.type.startsWith("image/") ? (
+                <a key={i} href={att.url} target="_blank" rel="noopener noreferrer" className="block">
+                  <img
+                    src={att.url}
+                    alt={att.name}
+                    className="max-w-[200px] max-h-[160px] rounded-lg object-cover border border-border/30"
+                  />
+                </a>
+              ) : (
+                <a
+                  key={i}
+                  href={att.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs transition-colors ${
+                    isUser
+                      ? "bg-primary-foreground/10 hover:bg-primary-foreground/20 text-primary-foreground"
+                      : "bg-secondary hover:bg-secondary/80 text-foreground"
+                  }`}
+                >
+                  <FileText className="w-4 h-4 flex-shrink-0" />
+                  <span className="truncate max-w-[120px]">{att.name}</span>
+                  <ExternalLink className="w-3 h-3 flex-shrink-0 opacity-50" />
+                </a>
+              )
+            )}
+          </div>
+        )}
+
+        {/* Text content */}
         {isUser ? (
-          <p className="text-sm leading-relaxed whitespace-pre-wrap">{message.content}</p>
+          message.content && (
+            <p className="text-sm leading-relaxed whitespace-pre-wrap">{message.content}</p>
+          )
         ) : (
           <div className={`chat-markdown text-sm ${isStreaming ? "typing-cursor" : ""}`}>
             <ReactMarkdown>{message.content}</ReactMarkdown>
