@@ -1,4 +1,4 @@
-import { useRef, useEffect, useState, useCallback } from "react";
+import { useRef, useEffect, useState, useCallback, useMemo } from "react";
 import { useChat } from "@/hooks/use-chat";
 import { useAuth } from "@/hooks/use-auth";
 import { useConversations } from "@/hooks/use-conversations";
@@ -9,12 +9,57 @@ import { Trash2, TrendingUp } from "lucide-react";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import type { Message } from "@/lib/chat";
 
-const QUICK_PROMPTS = [
-  "英伟达现在能买吗？",
-  "什么是金字塔加仓法？",
-  "怎么做负成本？",
-  "当前市场情绪怎么看？",
-];
+/* ── 按分类整理的热点问题池 ── */
+const PROMPT_POOL = {
+  "🔥 市场热点": [
+    "AI 芯片竞争格局有变化吗？英伟达还能稳住龙头吗？",
+    "美联储最新利率决议对科技股有什么影响？",
+    "当前美股估值是偏高还是合理？",
+    "台积电最新财报怎么解读？",
+    "七巨头分化了，哪些值得继续持有？",
+    "关税政策升级，对持仓有什么影响？",
+    "VIX 恐慌指数飙升，是危还是机？",
+    "中概股反弹了，要不要上车？",
+  ],
+  "📊 个股分析": [
+    "英伟达现在能买吗？什么价位合适？",
+    "META 还值得加仓吗？",
+    "台积电和英伟达怎么选？",
+    "谷歌最近跌了不少，能抄底吗？",
+    "特斯拉波动这么大，怎么操作？",
+    "博通的AI业务前景怎么看？",
+    "腾讯港股现在是什么位置？",
+    "亚马逊的云业务增长还能持续吗？",
+  ],
+  "📚 操作方法": [
+    "什么是金字塔加仓法？具体怎么操作？",
+    "倒金字塔减仓法是什么意思？",
+    "2-3-3-2 操作法怎么理解？",
+    "怎么做负成本？举个例子",
+    "做T降成本的具体步骤是什么？",
+    "买卖节点应该怎么提前设置？",
+    "仓位管理的核心原则是什么？",
+    "什么时候该止盈？怎么判断卖点？",
+  ],
+  "🧠 投资理念": [
+    "永不满仓的核心逻辑是什么？",
+    "投资三要素「资金、耐心、勇气」怎么理解？",
+    "风控六不原则具体是哪六条？",
+    "怎么区分情绪性下跌和基本面下跌？",
+    "长期主义在实战中怎么坚持？",
+    "FOMO 情绪来了怎么应对？",
+    "熊市应该怎么操作？",
+    "选股的「第一唯一」原则怎么用？",
+  ],
+};
+
+/** 每个分类随机抽1条，共4条 */
+function pickRandomPrompts(): { category: string; prompt: string }[] {
+  return Object.entries(PROMPT_POOL).map(([category, prompts]) => ({
+    category,
+    prompt: prompts[Math.floor(Math.random() * prompts.length)],
+  }));
+}
 
 const Index = () => {
   const { user, signIn, signUp, signOut } = useAuth();
