@@ -205,6 +205,34 @@ export function InvestSidebar({
   onLoginClick,
   onLogout,
 }: InvestSidebarProps) {
+  const [search, setSearch] = useState("");
+  const q = search.trim().toLowerCase();
+
+  // Filter categories: keep a category if its label or any item matches
+  const filteredCategories = q
+    ? CATEGORIES.map((cat) => ({
+        ...cat,
+        items: cat.items.filter((item) => item.toLowerCase().includes(q)),
+      })).filter((cat) => cat.label.toLowerCase().includes(q) || cat.items.length > 0)
+    : CATEGORIES;
+
+  // If label matched but no items, show all items for that category
+  const displayCategories = q
+    ? filteredCategories.map((cat) => ({
+        ...cat,
+        items: cat.items.length > 0 ? cat.items : CATEGORIES.find((c) => c.id === cat.id)!.items,
+      }))
+    : filteredCategories;
+
+  const filteredQuotes = q
+    ? CLASSIC_QUOTES.filter((quote) => quote.toLowerCase().includes(q))
+    : CLASSIC_QUOTES;
+
+  const hasResults = displayCategories.length > 0 || filteredQuotes.length > 0;
+
+  // Auto-open matched accordion items when searching
+  const openValues = q ? displayCategories.map((c) => c.id) : undefined;
+
   return (
     <Sidebar collapsible="offcanvas" className="border-r border-border w-72">
       <SidebarContent className="bg-card pt-4 flex flex-col h-full overflow-y-auto">
@@ -228,8 +256,29 @@ export function InvestSidebar({
           )}
         </div>
 
+        {/* Search box */}
+        <div className="px-3 py-3 border-b border-border flex-shrink-0">
+          <div className="relative">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="搜索投资原则和语录…"
+              className="h-8 pl-8 pr-8 text-xs bg-secondary border-border placeholder:text-muted-foreground"
+            />
+            {search && (
+              <button
+                onClick={() => setSearch("")}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+
         {/* Conversations */}
-        {user && (
+        {user && !q && (
           <div className="border-b border-border flex-shrink-0">
             <SidebarGroup>
               <div className="flex items-center justify-between px-3">
@@ -278,51 +327,82 @@ export function InvestSidebar({
           </div>
         )}
 
+        {/* No results */}
+        {q && !hasResults && (
+          <div className="px-4 py-8 text-center">
+            <p className="text-xs text-muted-foreground">没有找到匹配「{search}」的内容</p>
+          </div>
+        )}
+
         {/* Categorized Principles - Accordion */}
-        <div className="px-3 pt-3">
-          <p className="text-sm font-display font-semibold text-primary mb-2 px-1">
-            核心投资体系
-          </p>
-          <Accordion type="multiple" className="space-y-0.5">
-            {CATEGORIES.map((cat) => (
-              <AccordionItem key={cat.id} value={cat.id} className="border-b-0">
-                <AccordionTrigger className="py-2 px-2 rounded-lg hover:bg-secondary hover:no-underline text-xs font-medium text-foreground [&[data-state=open]]:text-primary">
-                  <div className="flex items-center gap-2">
-                    <cat.icon className="w-3.5 h-3.5 text-primary/70 flex-shrink-0" />
-                    <span>{cat.label}</span>
-                  </div>
-                </AccordionTrigger>
-                <AccordionContent className="pb-1 pt-0">
-                  <ul className="space-y-1.5 pl-2">
-                    {cat.items.map((item, idx) => (
-                      <li key={idx} className="text-[11px] text-muted-foreground leading-relaxed pl-4 border-l border-primary/20">
-                        {item}
-                      </li>
-                    ))}
-                  </ul>
-                </AccordionContent>
-              </AccordionItem>
-            ))}
-          </Accordion>
-        </div>
+        {displayCategories.length > 0 && (
+          <div className="px-3 pt-3">
+            <p className="text-sm font-display font-semibold text-primary mb-2 px-1">
+              核心投资体系
+              {q && <span className="text-[10px] text-muted-foreground font-normal ml-2">({displayCategories.length} 个分类)</span>}
+            </p>
+            <Accordion
+              type="multiple"
+              className="space-y-0.5"
+              {...(openValues ? { value: openValues } : {})}
+            >
+              {displayCategories.map((cat) => (
+                <AccordionItem key={cat.id} value={cat.id} className="border-b-0">
+                  <AccordionTrigger className="py-2 px-2 rounded-lg hover:bg-secondary hover:no-underline text-xs font-medium text-foreground [&[data-state=open]]:text-primary">
+                    <div className="flex items-center gap-2">
+                      <cat.icon className="w-3.5 h-3.5 text-primary/70 flex-shrink-0" />
+                      <span>{cat.label}</span>
+                    </div>
+                  </AccordionTrigger>
+                  <AccordionContent className="pb-1 pt-0">
+                    <ul className="space-y-1.5 pl-2">
+                      {cat.items.map((item, idx) => (
+                        <li key={idx} className="text-[11px] text-muted-foreground leading-relaxed pl-4 border-l border-primary/20">
+                          {q ? highlightMatch(item, q) : item}
+                        </li>
+                      ))}
+                    </ul>
+                  </AccordionContent>
+                </AccordionItem>
+              ))}
+            </Accordion>
+          </div>
+        )}
 
         {/* Classic Quotes */}
-        <div className="px-3 pt-4 pb-6">
-          <p className="text-sm font-display font-semibold text-primary mb-3 px-1">
-            经典语录
-          </p>
-          <div className="space-y-2">
-            {CLASSIC_QUOTES.map((q, i) => (
-              <blockquote
-                key={i}
-                className="border-l-2 border-primary/30 pl-3 py-1 text-[11px] text-muted-foreground leading-relaxed"
-              >
-                「{q}」
-              </blockquote>
-            ))}
+        {filteredQuotes.length > 0 && (
+          <div className="px-3 pt-4 pb-6">
+            <p className="text-sm font-display font-semibold text-primary mb-3 px-1">
+              经典语录
+              {q && <span className="text-[10px] text-muted-foreground font-normal ml-2">({filteredQuotes.length} 条)</span>}
+            </p>
+            <div className="space-y-2">
+              {filteredQuotes.map((quote, i) => (
+                <blockquote
+                  key={i}
+                  className="border-l-2 border-primary/30 pl-3 py-1 text-[11px] text-muted-foreground leading-relaxed"
+                >
+                  「{q ? highlightMatch(quote, q) : quote}」
+                </blockquote>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
       </SidebarContent>
     </Sidebar>
+  );
+}
+
+/** Highlight matching text segments */
+function highlightMatch(text: string, query: string): React.ReactNode {
+  const lower = text.toLowerCase();
+  const idx = lower.indexOf(query);
+  if (idx === -1) return text;
+  return (
+    <>
+      {text.slice(0, idx)}
+      <span className="text-primary font-medium bg-primary/10 rounded px-0.5">{text.slice(idx, idx + query.length)}</span>
+      {text.slice(idx + query.length)}
+    </>
   );
 }
