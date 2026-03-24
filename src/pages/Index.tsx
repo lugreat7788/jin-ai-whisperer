@@ -214,17 +214,29 @@ const Index = () => {
               <p className="text-sm text-muted-foreground mb-8 max-w-md leading-relaxed">
                 基于金渐成312篇原创文章的投资智慧，涵盖金字塔加仓、倒金字塔减仓、做T降成本等完整操作体系。
               </p>
-              <div className="grid grid-cols-2 gap-2.5 w-full max-w-md">
-                {randomPrompts.map(({ category, prompt }) => (
+              <div className="w-full max-w-md">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs text-muted-foreground">试试问我：</span>
                   <button
-                    key={prompt}
-                    onClick={() => send(prompt)}
-                    className="text-left px-3 py-3 rounded-xl bg-card border border-border hover:border-primary/30 hover:bg-card/80 text-secondary-foreground transition-all group"
+                    onClick={refreshPrompts}
+                    className="flex items-center gap-1 text-[11px] text-muted-foreground hover:text-primary transition-colors group"
                   >
-                    <span className="text-[10px] text-primary/70 group-hover:text-primary transition-colors">{category}</span>
-                    <p className="text-xs mt-0.5 leading-relaxed">{prompt}</p>
+                    <RefreshCw className="w-3 h-3 group-hover:rotate-180 transition-transform duration-500" />
+                    换一批
                   </button>
-                ))}
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  {randomPrompts.map(({ category, prompt }) => (
+                    <button
+                      key={prompt}
+                      onClick={() => send(prompt)}
+                      className="text-left px-3 py-3 rounded-xl bg-card border border-border hover:border-primary/30 hover:bg-card/80 text-secondary-foreground transition-all group"
+                    >
+                      <span className="text-[10px] text-primary/70 group-hover:text-primary transition-colors">{category}</span>
+                      <p className="text-xs mt-0.5 leading-relaxed">{prompt}</p>
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           ) : (
