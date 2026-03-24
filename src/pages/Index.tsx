@@ -5,7 +5,7 @@ import { useConversations } from "@/hooks/use-conversations";
 import { ChatMessage } from "@/components/ChatMessage";
 import { ChatInput } from "@/components/ChatInput";
 import { AuthDialog } from "@/components/AuthDialog";
-import { Trash2, TrendingUp } from "lucide-react";
+import { Trash2, TrendingUp, RefreshCw } from "lucide-react";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import type { Message } from "@/lib/chat";
 
