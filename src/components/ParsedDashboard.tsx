@@ -13,10 +13,11 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@/components/ui/button";
 import {
   TrendingUp, TrendingDown, AlertTriangle, BarChart3,
   ListOrdered, Activity, Briefcase, Grid3X3, Globe, Pencil, Check, X,
-  Zap, BookOpen, FileText, Layers, Clock,
+  Zap, BookOpen, FileText, Layers, Clock, Plus, Trash2,
 } from "lucide-react";
 
 const PIE_COLORS = [
@@ -139,6 +140,49 @@ const MOOD_ICONS: Record<string, string> = {
   "观望": "🟡",
 };
 
+// ── Clickable placeholder ──────────────────────────────
+// Shows "[待补充]" and allows click to enter a value
+
+function ClickablePlaceholder({ value, onSave, className = "" }: { value: string | number | undefined | null; onSave: (v: string) => void; className?: string }) {
+  const isPlaceholder = value === undefined || value === null || value === "" || String(value).includes("待补充") || String(value) === "0" || String(value) === "N/A";
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(isPlaceholder ? "" : String(value));
+
+  useEffect(() => {
+    const v = value;
+    const ip = v === undefined || v === null || v === "" || String(v).includes("待补充") || String(v) === "0" || String(v) === "N/A";
+    setDraft(ip ? "" : String(v));
+  }, [value]);
+
+  if (editing) {
+    return (
+      <span className="inline-flex items-center gap-1">
+        <Input value={draft} onChange={(e) => setDraft(e.target.value)} className="h-6 text-xs w-28 px-1" autoFocus
+          onKeyDown={(e) => { if (e.key === "Enter") { onSave(draft); setEditing(false); } if (e.key === "Escape") setEditing(false); }} />
+        <button onClick={() => { onSave(draft); setEditing(false); }} className="text-primary"><Check className="w-3 h-3" /></button>
+        <button onClick={() => setEditing(false)} className="text-muted-foreground"><X className="w-3 h-3" /></button>
+      </span>
+    );
+  }
+
+  if (isPlaceholder) {
+    return (
+      <button onClick={() => setEditing(true)} className={`text-accent hover:text-primary transition-colors underline decoration-dashed cursor-pointer text-xs ${className}`}>
+        [待补充]
+      </button>
+    );
+  }
+
+  return (
+    <span className={`group/edit inline-flex items-center gap-1 ${className}`}>
+      {String(value)}
+      <button onClick={() => { setDraft(String(value)); setEditing(true); }} className="opacity-0 group-hover/edit:opacity-60 hover:!opacity-100 transition-opacity">
+        <Pencil className="w-3 h-3" />
+      </button>
+    </span>
+  );
+}
+
 // ── Editable Cell ──────────────────────────────────────
 
 function EditableCell({ value, onSave, className = "" }: { value: string; onSave: (v: string) => void; className?: string }) {
@@ -177,13 +221,19 @@ function mergeAssetMatrices(all: AssetMatrixItem[][]): AssetMatrixItem[] {
       if (!existing) {
         map.set(key, { ...item, ticker: key });
       } else {
-        // Merge: latest values win, merge buy_ladder and orders
+        const mergedLadder = Array.from(new Set([...(existing.buy_ladder || []), ...(item.buy_ladder || [])])).sort((a, b) => b - a);
+        // Deduplicate active orders by price+side
+        const orderKey = (o: { price: number; side: string }) => `${o.price}_${o.side}`;
+        const orderMap = new Map<string, typeof existing.active_orders extends (infer T)[] ? T : never>();
+        for (const o of [...(existing.active_orders || []), ...(item.active_orders || [])]) {
+          orderMap.set(orderKey(o), o);
+        }
         map.set(key, {
           ...existing,
           ...item,
           ticker: key,
-          buy_ladder: Array.from(new Set([...(existing.buy_ladder || []), ...(item.buy_ladder || [])])).sort((a, b) => b - a),
-          active_orders: [...(existing.active_orders || []), ...(item.active_orders || [])],
+          buy_ladder: mergedLadder,
+          active_orders: Array.from(orderMap.values()),
           logic_note: item.logic_note || existing.logic_note,
         });
       }
@@ -221,13 +271,19 @@ function mergePortfolioDetails(all: PortfolioDetail[][]): PortfolioDetail[] {
     for (const d of list) {
       const key = d.symbol || d.name;
       if (!key || key === "OTHER") continue;
-      map.set(key, { ...d });
+      const existing = map.get(key);
+      if (!existing) {
+        map.set(key, { ...d });
+      } else {
+        // Latest weight wins, merge notes
+        map.set(key, { ...existing, ...d, note: d.note || existing.note });
+      }
     }
   }
   return Array.from(map.values());
 }
 
-// ── Sub-components for content sections ────────────────
+// ── Sub-components ─────────────────────────────────────
 
 function AssetMatrixContent({ assetMatrix, pieData, chartData, setAssetMatrix }: {
   assetMatrix: AssetMatrixItem[];
@@ -237,7 +293,6 @@ function AssetMatrixContent({ assetMatrix, pieData, chartData, setAssetMatrix }:
 }) {
   return (
     <div className="space-y-4">
-      {/* Global Allocation */}
       {chartData && (
         <div className="bg-card border border-border rounded-xl p-4">
           <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
@@ -259,7 +314,6 @@ function AssetMatrixContent({ assetMatrix, pieData, chartData, setAssetMatrix }:
         </div>
       )}
 
-      {/* Pie Chart */}
       {pieData.length > 0 && (
         <div className="bg-card border border-border rounded-xl p-4">
           <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
@@ -280,7 +334,6 @@ function AssetMatrixContent({ assetMatrix, pieData, chartData, setAssetMatrix }:
         </div>
       )}
 
-      {/* Asset Details Table */}
       {chartData?.details && chartData.details.length > 0 && (
         <div className="bg-card border border-border rounded-xl overflow-hidden">
           <div className="px-4 py-3 border-b border-border">
@@ -320,7 +373,6 @@ function AssetMatrixContent({ assetMatrix, pieData, chartData, setAssetMatrix }:
         </div>
       )}
 
-      {/* Per-Asset Matrix Cards */}
       {assetMatrix.length > 0 && (
         <div className="space-y-3">
           <h3 className="text-sm font-semibold text-foreground flex items-center gap-2 px-1">
@@ -392,31 +444,163 @@ function AssetMatrixContent({ assetMatrix, pieData, chartData, setAssetMatrix }:
   );
 }
 
-function StrategyVaultContent({ strategy, executionSentiment }: {
+// ── Strategy Vault with CRUD ───────────────────────────
+
+function StrategyVaultContent({ strategy, executionSentiment, editable = false, onUpdate }: {
   strategy: StrategyVault | undefined;
   executionSentiment?: string;
+  editable?: boolean;
+  onUpdate?: (updated: StrategyVault) => void;
 }) {
+  const [rules, setRules] = useState<IfThenRule[]>(strategy?.if_then_rules || []);
+  const [prefs, setPrefs] = useState<string[]>(strategy?.author_preferences || []);
+  const [sentiment, setSentiment] = useState(strategy?.sentiment || executionSentiment || "");
+  const [addingRule, setAddingRule] = useState(false);
+  const [newCondition, setNewCondition] = useState("");
+  const [newAction, setNewAction] = useState("");
+  const [newTicker, setNewTicker] = useState("");
+  const [addingPref, setAddingPref] = useState(false);
+  const [newPref, setNewPref] = useState("");
+  const [editingRuleIdx, setEditingRuleIdx] = useState<number | null>(null);
+  const [editRuleCondition, setEditRuleCondition] = useState("");
+  const [editRuleAction, setEditRuleAction] = useState("");
+  const [editRuleTicker, setEditRuleTicker] = useState("");
+
+  useEffect(() => {
+    setRules(strategy?.if_then_rules || []);
+    setPrefs(strategy?.author_preferences || []);
+    setSentiment(strategy?.sentiment || executionSentiment || "");
+  }, [strategy, executionSentiment]);
+
+  const fireUpdate = (r: IfThenRule[], p: string[], s: string) => {
+    onUpdate?.({ if_then_rules: r, author_preferences: p, sentiment: s || undefined });
+  };
+
+  const addRule = () => {
+    if (!newCondition.trim() || !newAction.trim()) return;
+    const updated = [...rules, { condition: newCondition.trim(), action: newAction.trim(), ticker: newTicker.trim() || undefined }];
+    setRules(updated);
+    setNewCondition(""); setNewAction(""); setNewTicker("");
+    setAddingRule(false);
+    fireUpdate(updated, prefs, sentiment);
+    toast.success("已添加条件触发规则");
+  };
+
+  const deleteRule = (idx: number) => {
+    const updated = rules.filter((_, i) => i !== idx);
+    setRules(updated);
+    fireUpdate(updated, prefs, sentiment);
+    toast.success("已删除规则");
+  };
+
+  const startEditRule = (idx: number) => {
+    setEditingRuleIdx(idx);
+    setEditRuleCondition(rules[idx].condition);
+    setEditRuleAction(rules[idx].action);
+    setEditRuleTicker(rules[idx].ticker || "");
+  };
+
+  const saveEditRule = () => {
+    if (editingRuleIdx === null) return;
+    const updated = rules.map((r, i) => i === editingRuleIdx ? { condition: editRuleCondition, action: editRuleAction, ticker: editRuleTicker || undefined } : r);
+    setRules(updated);
+    setEditingRuleIdx(null);
+    fireUpdate(updated, prefs, sentiment);
+    toast.success("规则已更新");
+  };
+
+  const addPref = () => {
+    if (!newPref.trim()) return;
+    const updated = [...prefs, newPref.trim()];
+    setPrefs(updated);
+    setNewPref("");
+    setAddingPref(false);
+    fireUpdate(rules, updated, sentiment);
+    toast.success("已添加作者偏好");
+  };
+
+  const deletePref = (idx: number) => {
+    const updated = prefs.filter((_, i) => i !== idx);
+    setPrefs(updated);
+    fireUpdate(rules, updated, sentiment);
+    toast.success("已删除偏好");
+  };
+
   return (
     <div className="space-y-4">
       {/* If-Then Rules */}
       <div className="bg-card border border-border rounded-xl p-4">
-        <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
-          <Zap className="w-4 h-4 text-accent" /> 条件触发记录 (If → Then)
-        </h3>
-        {strategy?.if_then_rules?.length ? (
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
+            <Zap className="w-4 h-4 text-accent" /> 条件触发记录 (If → Then)
+          </h3>
+          {editable && (
+            <Button variant="ghost" size="sm" onClick={() => setAddingRule(true)} className="h-7 text-xs gap-1">
+              <Plus className="w-3 h-3" /> 新增
+            </Button>
+          )}
+        </div>
+
+        {addingRule && (
+          <div className="bg-secondary/30 rounded-lg p-3 mb-3 space-y-2 border border-dashed border-accent/30">
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] font-semibold text-accent bg-accent/10 rounded px-1.5 py-0.5">IF</span>
+              <Input value={newCondition} onChange={(e) => setNewCondition(e.target.value)} placeholder="例：VIX > 30 / 美联储加息 / 大盘跌幅超过15%" className="h-7 text-xs flex-1" />
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] font-semibold text-primary bg-primary/10 rounded px-1.5 py-0.5">THEN</span>
+              <Input value={newAction} onChange={(e) => setNewAction(e.target.value)} placeholder="例：全线开启加仓模式 / 暂停新增仓位" className="h-7 text-xs flex-1" />
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] text-muted-foreground">标的(可选)</span>
+              <Input value={newTicker} onChange={(e) => setNewTicker(e.target.value)} placeholder="例：TSLA / ALL" className="h-7 text-xs w-24" />
+              <Button size="sm" onClick={addRule} className="h-7 text-xs">确认</Button>
+              <Button size="sm" variant="ghost" onClick={() => setAddingRule(false)} className="h-7 text-xs">取消</Button>
+            </div>
+          </div>
+        )}
+
+        {rules.length ? (
           <div className="space-y-2">
-            {strategy.if_then_rules.map((rule, i) => (
-              <div key={i} className="bg-secondary/30 rounded-lg p-3 border-l-3 border-accent/50">
-                <div className="flex items-start gap-2">
-                  <span className="text-[10px] font-semibold text-accent bg-accent/10 rounded px-1.5 py-0.5 flex-shrink-0 mt-0.5">IF</span>
-                  <p className="text-xs text-foreground flex-1">{rule.condition}</p>
-                </div>
-                <div className="flex items-start gap-2 mt-1.5">
-                  <span className="text-[10px] font-semibold text-primary bg-primary/10 rounded px-1.5 py-0.5 flex-shrink-0 mt-0.5">THEN</span>
-                  <p className="text-xs text-foreground flex-1">{rule.action}</p>
-                </div>
-                {rule.ticker && rule.ticker !== "ALL" && (
-                  <Badge variant="outline" className="text-[9px] mt-2 ml-8">{rule.ticker}</Badge>
+            {rules.map((rule, i) => (
+              <div key={i} className="bg-secondary/30 rounded-lg p-3 border-l-3 border-accent/50 group/rule relative">
+                {editingRuleIdx === i ? (
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-semibold text-accent bg-accent/10 rounded px-1.5 py-0.5">IF</span>
+                      <Input value={editRuleCondition} onChange={(e) => setEditRuleCondition(e.target.value)} className="h-7 text-xs flex-1" />
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-semibold text-primary bg-primary/10 rounded px-1.5 py-0.5">THEN</span>
+                      <Input value={editRuleAction} onChange={(e) => setEditRuleAction(e.target.value)} className="h-7 text-xs flex-1" />
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] text-muted-foreground">标的</span>
+                      <Input value={editRuleTicker} onChange={(e) => setEditRuleTicker(e.target.value)} className="h-7 text-xs w-24" />
+                      <Button size="sm" onClick={saveEditRule} className="h-7 text-xs">保存</Button>
+                      <Button size="sm" variant="ghost" onClick={() => setEditingRuleIdx(null)} className="h-7 text-xs">取消</Button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex items-start gap-2">
+                      <span className="text-[10px] font-semibold text-accent bg-accent/10 rounded px-1.5 py-0.5 flex-shrink-0 mt-0.5">IF</span>
+                      <p className="text-xs text-foreground flex-1">{rule.condition}</p>
+                    </div>
+                    <div className="flex items-start gap-2 mt-1.5">
+                      <span className="text-[10px] font-semibold text-primary bg-primary/10 rounded px-1.5 py-0.5 flex-shrink-0 mt-0.5">THEN</span>
+                      <p className="text-xs text-foreground flex-1">{rule.action}</p>
+                    </div>
+                    {rule.ticker && rule.ticker !== "ALL" && (
+                      <Badge variant="outline" className="text-[9px] mt-2 ml-8">{rule.ticker}</Badge>
+                    )}
+                    {editable && (
+                      <div className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover/rule:opacity-100 transition-opacity">
+                        <button onClick={() => startEditRule(i)} className="text-muted-foreground hover:text-foreground"><Pencil className="w-3 h-3" /></button>
+                        <button onClick={() => deleteRule(i)} className="text-muted-foreground hover:text-destructive"><Trash2 className="w-3 h-3" /></button>
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
             ))}
@@ -428,15 +612,37 @@ function StrategyVaultContent({ strategy, executionSentiment }: {
 
       {/* Author Preferences */}
       <div className="bg-card border border-border rounded-xl p-4">
-        <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
-          <BookOpen className="w-4 h-4 text-primary" /> 作者偏好总结
-        </h3>
-        {strategy?.author_preferences?.length ? (
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
+            <BookOpen className="w-4 h-4 text-primary" /> 作者偏好总结
+          </h3>
+          {editable && (
+            <Button variant="ghost" size="sm" onClick={() => setAddingPref(true)} className="h-7 text-xs gap-1">
+              <Plus className="w-3 h-3" /> 新增
+            </Button>
+          )}
+        </div>
+
+        {addingPref && (
+          <div className="flex items-center gap-2 mb-3">
+            <Input value={newPref} onChange={(e) => setNewPref(e.target.value)} placeholder="例：永不满仓，永远给自己留机会" className="h-7 text-xs flex-1"
+              onKeyDown={(e) => { if (e.key === "Enter") addPref(); }} />
+            <Button size="sm" onClick={addPref} className="h-7 text-xs">确认</Button>
+            <Button size="sm" variant="ghost" onClick={() => setAddingPref(false)} className="h-7 text-xs">取消</Button>
+          </div>
+        )}
+
+        {prefs.length ? (
           <ul className="space-y-1.5">
-            {strategy.author_preferences.map((pref, i) => (
-              <li key={i} className="text-xs text-foreground bg-secondary/30 rounded px-2.5 py-2 flex items-start gap-2">
+            {prefs.map((pref, i) => (
+              <li key={i} className="text-xs text-foreground bg-secondary/30 rounded px-2.5 py-2 flex items-start gap-2 group/pref">
                 <span className="text-muted-foreground flex-shrink-0">💎</span>
-                {pref}
+                <span className="flex-1">{pref}</span>
+                {editable && (
+                  <button onClick={() => deletePref(i)} className="opacity-0 group-hover/pref:opacity-100 text-muted-foreground hover:text-destructive transition-opacity flex-shrink-0">
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                )}
               </li>
             ))}
           </ul>
@@ -446,20 +652,26 @@ function StrategyVaultContent({ strategy, executionSentiment }: {
       </div>
 
       {/* Sentiment */}
-      {(strategy?.sentiment || executionSentiment) && (
-        <div className="bg-card border border-border rounded-xl p-4">
-          <h3 className="text-sm font-semibold text-foreground mb-2 flex items-center gap-2">
-            💭 心态与预期
-          </h3>
-          <p className="text-xs text-foreground bg-secondary/20 rounded p-3 border-l-2 border-primary/30">
-            {strategy?.sentiment || executionSentiment}
-          </p>
-        </div>
-      )}
-
-      {!strategy?.if_then_rules?.length && !strategy?.author_preferences?.length && !strategy?.sentiment && !executionSentiment && (
-        <p className="text-center text-muted-foreground text-sm py-8">未解析到策略逻辑数据</p>
-      )}
+      <div className="bg-card border border-border rounded-xl p-4">
+        <h3 className="text-sm font-semibold text-foreground mb-2 flex items-center gap-2">
+          💭 心态与预期
+        </h3>
+        {editable ? (
+          <Textarea
+            value={sentiment}
+            onChange={(e) => { setSentiment(e.target.value); fireUpdate(rules, prefs, e.target.value); }}
+            placeholder="录入作者对大盘的回撤预期百分比、心理价位等..."
+            rows={2}
+            className="text-xs bg-secondary/30 border-border"
+          />
+        ) : (
+          sentiment ? (
+            <p className="text-xs text-foreground bg-secondary/20 rounded p-3 border-l-2 border-primary/30">{sentiment}</p>
+          ) : (
+            <p className="text-xs text-muted-foreground">未解析到心态预期数据</p>
+          )
+        )}
+      </div>
     </div>
   );
 }
@@ -470,12 +682,17 @@ export function ParsedDashboard({ markdown, parsedJson, noteId, userId }: Props)
   const [orders, setOrders] = useState<Order[]>(parsedJson?.orders || []);
   const [assetMatrix, setAssetMatrix] = useState<AssetMatrixItem[]>(parsedJson?.asset_matrix || []);
   const [macroNotes, setMacroNotes] = useState(parsedJson?.market_data_supplement?.macro_notes || "");
+  const [marketOverrides, setMarketOverrides] = useState<Record<string, string>>({});
   const data = parsedJson;
+
+  // Strategy vault local state for current parse edits
+  const [localStrategy, setLocalStrategy] = useState<StrategyVault | undefined>(parsedJson?.strategy_vault);
 
   // Aggregated data from history
   const [aggAssetMatrix, setAggAssetMatrix] = useState<AssetMatrixItem[]>([]);
   const [aggStrategy, setAggStrategy] = useState<StrategyVault | undefined>();
   const [aggPieData, setAggPieData] = useState<{ name: string; weight: number; category?: string }[]>([]);
+  const [aggChartData, setAggChartData] = useState<ParsedData["portfolio_chart_data"] | undefined>();
   const [aggLoading, setAggLoading] = useState(false);
   const [aggLoaded, setAggLoaded] = useState(false);
 
@@ -483,9 +700,9 @@ export function ParsedDashboard({ markdown, parsedJson, noteId, userId }: Props)
     if (parsedJson?.orders) setOrders(parsedJson.orders);
     if (parsedJson?.asset_matrix) setAssetMatrix(parsedJson.asset_matrix);
     if (parsedJson?.market_data_supplement?.macro_notes) setMacroNotes(parsedJson.market_data_supplement.macro_notes);
+    if (parsedJson?.strategy_vault) setLocalStrategy(parsedJson.strategy_vault);
   }, [parsedJson]);
 
-  // Load aggregate data from all historical notes
   const loadAggregateData = useCallback(async () => {
     if (!userId || aggLoaded) return;
     setAggLoading(true);
@@ -501,22 +718,30 @@ export function ParsedDashboard({ markdown, parsedJson, noteId, userId }: Props)
         const allMatrices: AssetMatrixItem[][] = [];
         const allStrategies: StrategyVault[] = [];
         const allPortfolioDetails: PortfolioDetail[][] = [];
+        let latestChartData: ParsedData["portfolio_chart_data"] | undefined;
 
         for (const n of notes) {
           const json = n.parsed_json as ParsedData | null;
           if (!json) continue;
           if (json.asset_matrix?.length) allMatrices.push(json.asset_matrix);
           if (json.strategy_vault) allStrategies.push(json.strategy_vault);
-          if (json.portfolio_chart_data?.details?.length) allPortfolioDetails.push(json.portfolio_chart_data.details);
+          if (json.portfolio_chart_data?.details?.length) {
+            allPortfolioDetails.push(json.portfolio_chart_data.details);
+            latestChartData = json.portfolio_chart_data;
+          }
         }
 
-        // Include current parse data too
+        // Include current parse data
         if (parsedJson?.asset_matrix?.length) allMatrices.push(parsedJson.asset_matrix);
         if (parsedJson?.strategy_vault) allStrategies.push(parsedJson.strategy_vault);
-        if (parsedJson?.portfolio_chart_data?.details?.length) allPortfolioDetails.push(parsedJson.portfolio_chart_data.details);
+        if (parsedJson?.portfolio_chart_data?.details?.length) {
+          allPortfolioDetails.push(parsedJson.portfolio_chart_data.details);
+          latestChartData = parsedJson.portfolio_chart_data;
+        }
 
         setAggAssetMatrix(mergeAssetMatrices(allMatrices));
         setAggStrategy(allStrategies.length ? mergeStrategyVaults(allStrategies) : undefined);
+        setAggChartData(latestChartData);
 
         const mergedDetails = mergePortfolioDetails(allPortfolioDetails);
         const total = mergedDetails.reduce((s, d) => s + (d.weight || 0), 0);
@@ -555,7 +780,6 @@ export function ParsedDashboard({ markdown, parsedJson, noteId, userId }: Props)
     setOrders((prev) => prev.map((o) => o.id === orderId ? { ...o, [field]: value } : o));
   };
 
-  // Pie chart data for current parse
   const pieData = (() => {
     const details = data?.portfolio_chart_data?.details || [];
     if (!details.length) return [];
@@ -573,36 +797,34 @@ export function ParsedDashboard({ markdown, parsedJson, noteId, userId }: Props)
 
   const marketData = data?.market_data_supplement;
   const legacyMarket = data?.market_monitor;
-  const strategy = data?.strategy_vault;
   const chartData = data?.portfolio_chart_data;
 
-  // Sub-tab switcher component
+  const getMarketVal = (key: string, original: string | number | undefined | null) => {
+    return marketOverrides[key] !== undefined ? marketOverrides[key] : original;
+  };
+
+  const setMarketVal = (key: string, val: string) => {
+    setMarketOverrides(prev => ({ ...prev, [key]: val }));
+  };
+
+  // Sub-tab switcher
   const SubTabSwitcher = ({ currentTab, onTabChange, onLoadAggregate }: {
     currentTab: "current" | "aggregate";
     onTabChange: (t: "current" | "aggregate") => void;
     onLoadAggregate: () => void;
   }) => (
     <div className="flex items-center gap-1.5 mb-4 bg-secondary/30 rounded-lg p-1">
-      <button
-        onClick={() => onTabChange("current")}
-        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
-          currentTab === "current" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-        }`}
-      >
+      <button onClick={() => onTabChange("current")}
+        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${currentTab === "current" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
         <Clock className="w-3.5 h-3.5" /> 本次解析
       </button>
-      <button
-        onClick={() => { onTabChange("aggregate"); onLoadAggregate(); }}
-        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
-          currentTab === "aggregate" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-        }`}
-      >
+      <button onClick={() => { onTabChange("aggregate"); onLoadAggregate(); }}
+        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${currentTab === "aggregate" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
         <Layers className="w-3.5 h-3.5" /> 汇总版
       </button>
     </div>
   );
 
-  // State for sub-tabs
   const [matrixSubTab, setMatrixSubTab] = useState<"current" | "aggregate">("current");
   const [strategySubTab, setStrategySubTab] = useState<"current" | "aggregate">("current");
 
@@ -626,72 +848,84 @@ export function ParsedDashboard({ markdown, parsedJson, noteId, userId }: Props)
         </TabsTrigger>
       </TabsList>
 
-      {/* ── Tab 1: Market Environment ── */}
+      {/* ── Tab 1: Market Environment (fixed: 核心指数看板 + 情绪监测) ── */}
       <TabsContent value="market" className="space-y-4">
-        {marketData?.market_mood && (
-          <div className="bg-card border border-border rounded-xl p-4 flex items-center gap-3">
-            <span className="text-2xl">{MOOD_ICONS[marketData.market_mood] || "⚪"}</span>
-            <div>
-              <p className="text-xs text-muted-foreground">当前市场情绪</p>
-              <p className="text-lg font-semibold text-foreground">{marketData.market_mood}</p>
-            </div>
-          </div>
-        )}
-
-        {marketData && (
-          <div className="bg-card border border-border rounded-xl p-4">
-            <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-accent" /> 情绪监测
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="bg-secondary/50 rounded-lg p-3">
-                <p className="text-[10px] text-muted-foreground mb-1">VIX 恐慌指数</p>
-                <p className="text-lg font-mono font-bold text-foreground">{marketData.vix?.value ?? "[待补充]"}</p>
-                <p className="text-[10px] text-muted-foreground mt-0.5">5日均值: {marketData.vix?.five_day_avg ?? "[待补充]"}</p>
-                {marketData.vix?.status && (
-                  <Badge variant={marketData.vix.status.includes("Panic") || marketData.vix.status.includes("恐慌") ? "destructive" : "secondary"} className="text-[9px] mt-1">
-                    {marketData.vix.status}
-                  </Badge>
-                )}
-              </div>
-              <div className="bg-secondary/50 rounded-lg p-3">
-                <p className="text-[10px] text-muted-foreground mb-1">贪婪恐惧指数</p>
-                <p className="text-lg font-mono font-bold text-foreground">{marketData.fear_greed?.value ?? "[待补充]"}</p>
-                <p className="text-[10px] text-muted-foreground mt-0.5">{marketData.fear_greed?.label ?? "[待补充]"}</p>
+        {/* 情绪监测 - always first */}
+        <div className="bg-card border border-border rounded-xl p-4">
+          <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-accent" /> 情绪监测
+          </h3>
+          {marketData?.market_mood && (
+            <div className="flex items-center gap-3 mb-3 bg-secondary/30 rounded-lg p-3">
+              <span className="text-2xl">{MOOD_ICONS[marketData.market_mood] || "⚪"}</span>
+              <div>
+                <p className="text-[10px] text-muted-foreground">当前市场情绪</p>
+                <p className="text-sm font-semibold text-foreground">{marketData.market_mood}</p>
               </div>
             </div>
-            {marketData.vix?.impact_note && (
-              <p className="text-xs text-muted-foreground mt-3 bg-secondary/20 rounded p-2 border-l-2 border-accent/30">
-                📊 {marketData.vix.impact_note}
+          )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="bg-secondary/50 rounded-lg p-3">
+              <p className="text-[10px] text-muted-foreground mb-1">VIX 恐慌指数</p>
+              <p className="text-lg font-mono font-bold text-foreground">
+                <ClickablePlaceholder value={getMarketVal("vix", marketData?.vix?.value)} onSave={(v) => setMarketVal("vix", v)} />
               </p>
-            )}
-          </div>
-        )}
-
-        {marketData && (
-          <div className="bg-card border border-border rounded-xl p-4">
-            <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
-              <Activity className="w-4 h-4 text-primary" /> 核心指数看板
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="bg-secondary/50 rounded-lg p-3">
-                <p className="text-[10px] text-muted-foreground mb-1">S&P 500</p>
-                <p className="text-sm font-mono font-semibold text-foreground">当前: {marketData.sp500?.current_price ?? "[待补充]"}</p>
-                <p className="text-[10px] text-muted-foreground mt-1">支撑位: {formatSupport(marketData.sp500?.support)}</p>
-                <p className="text-[10px] text-muted-foreground">加仓区间: {formatSupport(marketData.sp500?.action_zone)}</p>
-                <p className="text-[10px] text-muted-foreground">回撤: {marketData.sp500?.current_drawdown_pct ?? "[待补充]"}</p>
-              </div>
-              <div className="bg-secondary/50 rounded-lg p-3">
-                <p className="text-[10px] text-muted-foreground mb-1">Nasdaq 100</p>
-                <p className="text-sm font-mono font-semibold text-foreground">当前: {marketData.nasdaq?.current_price ?? "[待补充]"}</p>
-                <p className="text-[10px] text-muted-foreground mt-1">支撑位: {formatSupport(marketData.nasdaq?.support)}</p>
-                <p className="text-[10px] text-muted-foreground">修正区: {marketData.nasdaq?.correction_zone ?? "N/A"}</p>
-                <p className="text-[10px] text-muted-foreground">回撤: {marketData.nasdaq?.current_drawdown_pct ?? "[待补充]"}</p>
-              </div>
+              <p className="text-[10px] text-muted-foreground mt-0.5">5日均值: <ClickablePlaceholder value={getMarketVal("vix_avg", marketData?.vix?.five_day_avg)} onSave={(v) => setMarketVal("vix_avg", v)} /></p>
+              {(marketData?.vix?.status || getMarketVal("vix_status", undefined)) && (
+                <Badge variant={String(getMarketVal("vix_status", marketData?.vix?.status)).includes("Panic") ? "destructive" : "secondary"} className="text-[9px] mt-1">
+                  {getMarketVal("vix_status", marketData?.vix?.status) as string}
+                </Badge>
+              )}
+            </div>
+            <div className="bg-secondary/50 rounded-lg p-3">
+              <p className="text-[10px] text-muted-foreground mb-1">贪婪恐惧指数</p>
+              <p className="text-lg font-mono font-bold text-foreground">
+                <ClickablePlaceholder value={getMarketVal("fg_val", marketData?.fear_greed?.value)} onSave={(v) => setMarketVal("fg_val", v)} />
+              </p>
+              <p className="text-[10px] text-muted-foreground mt-0.5">
+                <ClickablePlaceholder value={getMarketVal("fg_label", marketData?.fear_greed?.label)} onSave={(v) => setMarketVal("fg_label", v)} />
+              </p>
             </div>
           </div>
-        )}
+          {marketData?.vix?.impact_note && (
+            <p className="text-xs text-muted-foreground mt-3 bg-secondary/20 rounded p-2 border-l-2 border-accent/30">
+              📊 {marketData.vix.impact_note}
+            </p>
+          )}
+        </div>
 
+        {/* 核心指数看板 - always second */}
+        <div className="bg-card border border-border rounded-xl p-4">
+          <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
+            <Activity className="w-4 h-4 text-primary" /> 核心指数看板
+          </h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="bg-secondary/50 rounded-lg p-3 space-y-1">
+              <p className="text-[10px] text-muted-foreground mb-1">S&P 500</p>
+              <p className="text-sm font-mono font-semibold text-foreground flex items-center gap-1">
+                当前: <ClickablePlaceholder value={getMarketVal("sp_price", marketData?.sp500?.current_price)} onSave={(v) => setMarketVal("sp_price", v)} />
+              </p>
+              <p className="text-[10px] text-muted-foreground">支撑位: {formatSupport(marketData?.sp500?.support)}</p>
+              <p className="text-[10px] text-muted-foreground">加仓区间: {formatSupport(marketData?.sp500?.action_zone)}</p>
+              <p className="text-[10px] text-muted-foreground flex items-center gap-1">
+                回撤: <ClickablePlaceholder value={getMarketVal("sp_drawdown", marketData?.sp500?.current_drawdown_pct)} onSave={(v) => setMarketVal("sp_drawdown", v)} />
+              </p>
+            </div>
+            <div className="bg-secondary/50 rounded-lg p-3 space-y-1">
+              <p className="text-[10px] text-muted-foreground mb-1">Nasdaq 100</p>
+              <p className="text-sm font-mono font-semibold text-foreground flex items-center gap-1">
+                当前: <ClickablePlaceholder value={getMarketVal("nq_price", marketData?.nasdaq?.current_price)} onSave={(v) => setMarketVal("nq_price", v)} />
+              </p>
+              <p className="text-[10px] text-muted-foreground">支撑位: {formatSupport(marketData?.nasdaq?.support)}</p>
+              <p className="text-[10px] text-muted-foreground">修正区: {marketData?.nasdaq?.correction_zone ?? "N/A"}</p>
+              <p className="text-[10px] text-muted-foreground flex items-center gap-1">
+                回撤: <ClickablePlaceholder value={getMarketVal("nq_drawdown", marketData?.nasdaq?.current_drawdown_pct)} onSave={(v) => setMarketVal("nq_drawdown", v)} />
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Legacy market support */}
         {!marketData && legacyMarket && (
           <div className="bg-card border border-border rounded-xl p-4">
             <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
@@ -712,7 +946,7 @@ export function ParsedDashboard({ markdown, parsedJson, noteId, userId }: Props)
 
         <div className="bg-card border border-border rounded-xl p-4">
           <h3 className="text-sm font-semibold text-foreground mb-2 flex items-center gap-2">
-            <Pencil className="w-4 h-4 text-muted-foreground" /> 宏观信息手动补充 [Editable]
+            <Pencil className="w-4 h-4 text-muted-foreground" /> 宏观信息手动补充
           </h3>
           <Textarea
             value={macroNotes}
@@ -724,20 +958,11 @@ export function ParsedDashboard({ markdown, parsedJson, noteId, userId }: Props)
         </div>
       </TabsContent>
 
-      {/* ── Tab 2: Asset Matrix with sub-tabs ── */}
+      {/* ── Tab 2: Asset Matrix ── */}
       <TabsContent value="matrix">
-        <SubTabSwitcher
-          currentTab={matrixSubTab}
-          onTabChange={setMatrixSubTab}
-          onLoadAggregate={loadAggregateData}
-        />
+        <SubTabSwitcher currentTab={matrixSubTab} onTabChange={setMatrixSubTab} onLoadAggregate={loadAggregateData} />
         {matrixSubTab === "current" ? (
-          <AssetMatrixContent
-            assetMatrix={assetMatrix}
-            pieData={pieData}
-            chartData={chartData}
-            setAssetMatrix={setAssetMatrix}
-          />
+          <AssetMatrixContent assetMatrix={assetMatrix} pieData={pieData} chartData={chartData} setAssetMatrix={setAssetMatrix} />
         ) : aggLoading ? (
           <div className="flex items-center justify-center py-12">
             <div className="animate-spin w-5 h-5 border-2 border-primary border-t-transparent rounded-full" />
@@ -749,14 +974,10 @@ export function ParsedDashboard({ markdown, parsedJson, noteId, userId }: Props)
               <Layers className="w-4 h-4 text-accent flex-shrink-0 mt-0.5" />
               <div>
                 <p className="text-xs font-semibold text-foreground">汇总视图</p>
-                <p className="text-[10px] text-muted-foreground">合并所有历史解析记录，展示最新的全局仓位状态</p>
+                <p className="text-[10px] text-muted-foreground">合并所有历史解析记录，去重后展示最新全局仓位（含配置占比、标的、买入阶梯、挂单）</p>
               </div>
             </div>
-            <AssetMatrixContent
-              assetMatrix={aggAssetMatrix}
-              pieData={aggPieData}
-              chartData={undefined}
-            />
+            <AssetMatrixContent assetMatrix={aggAssetMatrix} pieData={aggPieData} chartData={aggChartData} />
           </div>
         )}
       </TabsContent>
@@ -919,17 +1140,15 @@ export function ParsedDashboard({ markdown, parsedJson, noteId, userId }: Props)
         )}
       </TabsContent>
 
-      {/* ── Tab 4: Strategy Vault with sub-tabs ── */}
+      {/* ── Tab 4: Strategy Vault with sub-tabs + CRUD ── */}
       <TabsContent value="strategy">
-        <SubTabSwitcher
-          currentTab={strategySubTab}
-          onTabChange={setStrategySubTab}
-          onLoadAggregate={loadAggregateData}
-        />
+        <SubTabSwitcher currentTab={strategySubTab} onTabChange={setStrategySubTab} onLoadAggregate={loadAggregateData} />
         {strategySubTab === "current" ? (
           <StrategyVaultContent
-            strategy={strategy}
+            strategy={localStrategy}
             executionSentiment={data?.execution_tracking?.sentiment}
+            editable
+            onUpdate={(updated) => setLocalStrategy(updated)}
           />
         ) : aggLoading ? (
           <div className="flex items-center justify-center py-12">
@@ -945,7 +1164,7 @@ export function ParsedDashboard({ markdown, parsedJson, noteId, userId }: Props)
                 <p className="text-[10px] text-muted-foreground">合并所有历史解析记录的策略规则与作者偏好，去重后展示</p>
               </div>
             </div>
-            <StrategyVaultContent strategy={aggStrategy} />
+            <StrategyVaultContent strategy={aggStrategy} editable={false} />
           </div>
         )}
       </TabsContent>
