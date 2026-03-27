@@ -8,6 +8,7 @@ import { ChatInput } from "@/components/ChatInput";
 import { AuthDialog } from "@/components/AuthDialog";
 import { Trash2, TrendingUp, RefreshCw, ClipboardList } from "lucide-react";
 import { SidebarTrigger } from "@/components/ui/sidebar";
+import { AdvisoryTemplate } from "@/components/AdvisoryTemplate";
 import type { Message } from "@/lib/chat";
 
 /* ── 按分类整理的热点问题池 ── */
