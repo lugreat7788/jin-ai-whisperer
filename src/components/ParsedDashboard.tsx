@@ -87,7 +87,7 @@ export function ParsedDashboard({ markdown, parsedJson, noteId, userId }: Props)
   const saveOrdersToDB = async (updatedOrders: Order[]) => {
     if (!noteId || !userId) return;
     // Delete existing then re-insert
-    await supabase.from("parsed_orders").delete().eq("note_id", noteId);
+    await (supabase as any).from("parsed_orders").delete().eq("note_id", noteId);
     const rows = updatedOrders.map((o) => ({
       note_id: noteId,
       user_id: userId,
@@ -99,7 +99,7 @@ export function ParsedDashboard({ markdown, parsedJson, noteId, userId }: Props)
       notes: o.note || null,
     }));
     if (rows.length) {
-      const { error } = await supabase.from("parsed_orders").insert(rows);
+      const { error } = await (supabase as any).from("parsed_orders").insert(rows);
       if (error) console.error("Save orders error:", error);
     }
   };
