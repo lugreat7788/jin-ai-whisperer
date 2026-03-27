@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback } from "react";
+import { Link } from "react-router-dom";
 import { useAuth } from "@/hooks/use-auth";
 import { AuthDialog } from "@/components/AuthDialog";
 import { SidebarTrigger } from "@/components/ui/sidebar";
@@ -8,7 +9,7 @@ import { toast } from "sonner";
 import ReactMarkdown from "react-markdown";
 import {
   FileText, Upload, Trash2, X, Loader2,
-  ClipboardList, History, ArrowLeft, Save, Image as ImageIcon,
+  ClipboardList, History, ArrowLeft, Save, Image as ImageIcon, TrendingUp,
 } from "lucide-react";
 import type { Attachment } from "@/lib/chat";
 
