@@ -1169,8 +1169,88 @@ export function ParsedDashboard({ markdown, parsedJson, noteId, userId }: Props)
         )}
       </TabsContent>
 
-      {/* ── Tab 5: Report ── */}
-      <TabsContent value="report">
+      {/* ── Tab 5: Report with charts ── */}
+      <TabsContent value="report" className="space-y-4">
+        {/* Holdings Pie Chart in Report */}
+        {pieData.length > 0 && (
+          <div className="bg-card border border-border rounded-xl p-4">
+            <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
+              <BarChart3 className="w-4 h-4 text-primary" /> 持仓分布概览
+            </h3>
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie data={pieData} dataKey="weight" nameKey="name" cx="50%" cy="50%" outerRadius={90}
+                    label={({ name, weight }) => `${name} ${weight}%`} labelLine>
+                    {pieData.map((_, i) => <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}
+                  </Pie>
+                  <Tooltip formatter={(v: number) => `${v}%`} />
+                  <Legend />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        )}
+
+        {/* Orders Status Chart */}
+        {orders.length > 0 && (() => {
+          const statusCounts = orders.reduce((acc, o) => {
+            acc[o.status] = (acc[o.status] || 0) + 1;
+            return acc;
+          }, {} as Record<string, number>);
+          const orderChartData = Object.entries(statusCounts).map(([status, count]) => ({
+            name: STATUS_LABELS[status]?.label || status,
+            数量: count,
+          }));
+          const sideCounts = orders.reduce((acc, o) => {
+            acc[o.side === "BUY" ? "加仓" : "减仓"] = (acc[o.side === "BUY" ? "加仓" : "减仓"] || 0) + 1;
+            return acc;
+          }, {} as Record<string, number>);
+          const sideChartData = Object.entries(sideCounts).map(([side, count]) => ({
+            name: side,
+            数量: count,
+          }));
+          return (
+            <div className="bg-card border border-border rounded-xl p-4">
+              <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
+                <ListOrdered className="w-4 h-4 text-primary" /> 挂单统计
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <p className="text-[10px] text-muted-foreground mb-2 text-center">按状态分布</p>
+                  <div className="h-48">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={orderChartData}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                        <XAxis dataKey="name" tick={{ fontSize: 10 }} />
+                        <YAxis tick={{ fontSize: 10 }} allowDecimals={false} />
+                        <Tooltip />
+                        <Bar dataKey="数量" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+                <div>
+                  <p className="text-[10px] text-muted-foreground mb-2 text-center">按方向分布</p>
+                  <div className="h-48">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie data={sideChartData} dataKey="数量" nameKey="name" cx="50%" cy="50%" outerRadius={60}
+                          label={({ name, 数量 }) => `${name}: ${数量}`}>
+                          <Cell fill="hsl(var(--primary))" />
+                          <Cell fill="hsl(0, 65%, 55%)" />
+                        </Pie>
+                        <Tooltip />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* Markdown Report */}
         <div className="chat-markdown text-sm bg-card border border-border rounded-xl p-5">
           <ReactMarkdown>{markdown}</ReactMarkdown>
         </div>
