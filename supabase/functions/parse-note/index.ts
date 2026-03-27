@@ -32,9 +32,13 @@ const SYSTEM_PROMPT = `# Role
 # Module 2: 仓位矩阵 (Asset Matrix) - [自动更新/手动微调]
 - **全局配置比例 (Total Allocation)**：
     - 宽基指数: [XX%] | 个股: [XX%] | 现金/债: [XX%]
-- **标的持仓细分 (Asset Details)**：
-    - 标的 (Ticker) | 当前占比 | 目标/变动 | 备注/手动补充
-- **交互逻辑**：每次解析新文章后，自动计算差值并更新此表。用户可手动增减未在文中出现的标的。
+- **标的持仓细分 (Asset Details)**：按账户类型分类展示：
+    - **稳健账户**: 低风险标的（宽基ETF、债券基金等）
+    - **进取账户**: 高成长性标的（科技个股、成长股等）
+    - **防守账户**: 防守型标的（高股息、价值股等）
+    - 每个标的必须标注 account_type 为 "稳健账户"、"进取账户" 或 "防守账户"
+    - 标的 (Ticker) | 当前占比 | 目标/变动 | 账户类型 | 备注
+- **交互逻辑**：每次解析新文章后，自动计算差值并更新此表。
 
 # Module 3: 行动中枢与挂单 (Action Hub)
 - **当日操作总结**：汇总文中提到的所有"今日已完成"动作。
@@ -78,9 +82,9 @@ const SYSTEM_PROMPT = `# Role
     "bond_weight": 10.0,
     "cash_weight": 10.0,
     "details": [
-      {"name": "S&P 500 ETF", "symbol": "SPY", "weight": 25.0, "category": "宽基指数", "target_weight": 30.0, "note": ""},
-      {"name": "Microsoft", "symbol": "MSFT", "weight": 11.0, "category": "个股", "target_weight": 15.0, "note": "待355触发"},
-      {"name": "Other/未指定", "symbol": "OTHER", "weight": 9.0, "category": "其他"}
+      {"name": "S&P 500 ETF", "symbol": "SPY", "weight": 25.0, "category": "宽基指数", "account_type": "稳健账户", "target_weight": 30.0, "note": ""},
+      {"name": "Microsoft", "symbol": "MSFT", "weight": 11.0, "category": "个股", "account_type": "进取账户", "target_weight": 15.0, "note": "待355触发"},
+      {"name": "Other/未指定", "symbol": "OTHER", "weight": 9.0, "category": "其他", "account_type": "稳健账户"}
     ]
   },
   "asset_matrix": [
