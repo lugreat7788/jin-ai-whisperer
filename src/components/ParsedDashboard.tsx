@@ -1107,7 +1107,9 @@ export function ParsedDashboard({ markdown, parsedJson, noteId, userId }: Props)
                         </SelectContent>
                       </Select>
                     </TableCell>
-                    <TableCell className="text-xs text-muted-foreground max-w-[120px] truncate">{o.note || "-"}</TableCell>
+                    <TableCell className="text-xs text-muted-foreground max-w-[120px]">
+                      <ClickablePlaceholder value={o.note} onSave={(v) => updateOrderField(o.id, "note", v)} />
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
