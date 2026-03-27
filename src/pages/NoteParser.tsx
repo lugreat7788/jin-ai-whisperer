@@ -177,6 +177,13 @@ export default function NoteParser() {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <Link
+              to="/"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+            >
+              <TrendingUp className="w-3.5 h-3.5" />
+              投资助手
+            </Link>
             {user && (
               <button
                 onClick={loadHistory}
