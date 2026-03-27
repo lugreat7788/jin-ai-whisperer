@@ -100,6 +100,53 @@ export type Database = {
         }
         Relationships: []
       }
+      parsed_orders: {
+        Row: {
+          created_at: string
+          id: string
+          note_id: string
+          notes: string | null
+          order_id: string
+          side: string
+          status: string
+          symbol: string
+          trigger_price: number
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          note_id: string
+          notes?: string | null
+          order_id: string
+          side: string
+          status?: string
+          symbol: string
+          trigger_price: number
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          note_id?: string
+          notes?: string | null
+          order_id?: string
+          side?: string
+          status?: string
+          symbol?: string
+          trigger_price?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "parsed_orders_note_id_fkey"
+            columns: ["note_id"]
+            isOneToOne: false
+            referencedRelation: "parsed_notes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
