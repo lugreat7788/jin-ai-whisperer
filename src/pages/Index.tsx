@@ -190,6 +190,7 @@ const Index = () => {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <AdvisoryTemplate onInsertTemplate={(text) => send(text)} />
             <Link
               to="/note-parser"
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
