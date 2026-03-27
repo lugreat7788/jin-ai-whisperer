@@ -286,12 +286,74 @@ function mergePortfolioDetails(all: PortfolioDetail[][]): PortfolioDetail[] {
 
 // ── Sub-components ─────────────────────────────────────
 
+const ACCOUNT_TYPES = [
+  { key: "稳健账户", label: "稳健账户", icon: "🛡️" },
+  { key: "进取账户", label: "进取账户", icon: "🚀" },
+  { key: "防守账户", label: "防守账户", icon: "🏰" },
+];
+
+function categorizeByAccount(details: PortfolioDetail[]) {
+  const groups: Record<string, PortfolioDetail[]> = { "稳健账户": [], "进取账户": [], "防守账户": [], "其他": [] };
+  for (const d of details) {
+    if (d.symbol === "OTHER" || d.name === "Other/未指定") continue;
+    const acct = d.account_type || d.category || "";
+    if (acct.includes("稳健")) groups["稳健账户"].push(d);
+    else if (acct.includes("进取")) groups["进取账户"].push(d);
+    else if (acct.includes("防守")) groups["防守账户"].push(d);
+    else groups["其他"].push(d);
+  }
+  return groups;
+}
+
+function AccountPieChart({ title, icon, data }: { title: string; icon: string; data: { name: string; weight: number }[] }) {
+  if (!data.length) return (
+    <div className="bg-secondary/30 rounded-xl p-4 flex flex-col items-center justify-center min-h-[200px]">
+      <span className="text-2xl mb-2">{icon}</span>
+      <p className="text-xs text-muted-foreground">{title}</p>
+      <p className="text-[10px] text-muted-foreground mt-1">暂无数据</p>
+    </div>
+  );
+  return (
+    <div className="bg-card border border-border rounded-xl p-3">
+      <p className="text-xs font-semibold text-foreground text-center mb-1 flex items-center justify-center gap-1">
+        <span>{icon}</span> {title}
+      </p>
+      <div className="h-44">
+        <ResponsiveContainer width="100%" height="100%">
+          <PieChart>
+            <Pie data={data} dataKey="weight" nameKey="name" cx="50%" cy="50%" outerRadius={55} innerRadius={25}
+              label={({ name, weight }) => `${name} ${weight}%`} labelLine={{ strokeWidth: 1 }}>
+              {data.map((_, i) => <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}
+            </Pie>
+            <Tooltip formatter={(v: number) => `${v}%`} />
+          </PieChart>
+        </ResponsiveContainer>
+      </div>
+      <div className="flex flex-wrap gap-1 justify-center mt-1">
+        {data.map((d, i) => (
+          <span key={i} className="flex items-center gap-1 text-[9px] text-muted-foreground">
+            <span className="w-2 h-2 rounded-sm inline-block" style={{ backgroundColor: PIE_COLORS[i % PIE_COLORS.length] }} />
+            {d.name}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function AssetMatrixContent({ assetMatrix, pieData, chartData, setAssetMatrix }: {
   assetMatrix: AssetMatrixItem[];
   pieData: { name: string; weight: number; category?: string }[];
   chartData: ParsedData["portfolio_chart_data"] | undefined;
   setAssetMatrix?: (fn: (prev: AssetMatrixItem[]) => AssetMatrixItem[]) => void;
 }) {
+  const details = chartData?.details || [];
+  const groups = categorizeByAccount(details);
+
+  // Build per-account pie data
+  const makeAccountPie = (items: PortfolioDetail[]) =>
+    items.map(d => ({ name: d.symbol || d.name, weight: d.weight }));
+
   return (
     <div className="space-y-4">
       {chartData && (
@@ -299,7 +361,7 @@ function AssetMatrixContent({ assetMatrix, pieData, chartData, setAssetMatrix }:
           <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
             <BarChart3 className="w-4 h-4 text-primary" /> 全局配置比例
           </h3>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {[
               { label: "宽基指数", value: chartData.index_weight },
               { label: "个股", value: chartData.stock_weight },
@@ -315,62 +377,113 @@ function AssetMatrixContent({ assetMatrix, pieData, chartData, setAssetMatrix }:
         </div>
       )}
 
-      {pieData.length > 0 && (
+      {/* 4 Pie Charts: 3 accounts + summary */}
+      {(pieData.length > 0 || details.length > 0) && (
         <div className="bg-card border border-border rounded-xl p-4">
           <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
             <BarChart3 className="w-4 h-4 text-primary" /> 资产配置占比
           </h3>
-          <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie data={pieData} dataKey="weight" nameKey="name" cx="50%" cy="50%" outerRadius={90}
-                  label={({ name, weight }) => `${name} ${weight}%`} labelLine>
-                  {pieData.map((_, i) => <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}
-                </Pie>
-                <Tooltip formatter={(v: number) => `${v}%`} />
-                <Legend />
-              </PieChart>
-            </ResponsiveContainer>
+          <div className="grid grid-cols-2 gap-3">
+            {ACCOUNT_TYPES.map(acct => (
+              <AccountPieChart key={acct.key} title={acct.label} icon={acct.icon} data={makeAccountPie(groups[acct.key])} />
+            ))}
+            <AccountPieChart title="汇总" icon="📊" data={pieData.map(d => ({ name: d.name, weight: d.weight }))} />
           </div>
         </div>
       )}
 
-      {chartData?.details && chartData.details.length > 0 && (
-        <div className="bg-card border border-border rounded-xl overflow-hidden">
-          <div className="px-4 py-3 border-b border-border">
-            <h3 className="text-sm font-semibold text-foreground">标的持仓细分 [Editable]</h3>
-          </div>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="text-xs">标的</TableHead>
-                <TableHead className="text-xs">当前占比</TableHead>
-                <TableHead className="text-xs">目标</TableHead>
-                <TableHead className="text-xs">差值</TableHead>
-                <TableHead className="text-xs">备注</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {chartData.details.filter(d => d.symbol !== "OTHER" && d.name !== "Other/未指定").map((d, i) => {
-                const diff = d.target_weight != null ? (d.target_weight - d.weight) : null;
-                return (
-                  <TableRow key={i}>
-                    <TableCell className="text-xs font-semibold">{d.symbol || d.name}</TableCell>
-                    <TableCell className="text-xs font-mono">{d.weight}%</TableCell>
-                    <TableCell className="text-xs font-mono">{d.target_weight != null ? `${d.target_weight}%` : "—"}</TableCell>
-                    <TableCell className="text-xs font-mono">
-                      {diff != null ? (
-                        <span className={diff > 0 ? "text-green-500" : diff < 0 ? "text-red-500" : ""}>
-                          {diff > 0 ? "+" : ""}{diff.toFixed(1)}%
-                        </span>
-                      ) : "—"}
-                    </TableCell>
-                    <TableCell className="text-xs text-muted-foreground">{d.note || d.category || "—"}</TableCell>
+      {/* Holdings table grouped by account */}
+      {details.length > 0 && (
+        <div className="space-y-3">
+          {ACCOUNT_TYPES.map(acct => {
+            const items = groups[acct.key];
+            if (!items.length) return null;
+            return (
+              <div key={acct.key} className="bg-card border border-border rounded-xl overflow-hidden">
+                <div className="px-4 py-3 border-b border-border">
+                  <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
+                    <span>{acct.icon}</span> {acct.label} · 持仓细分
+                  </h3>
+                </div>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="text-xs">标的</TableHead>
+                      <TableHead className="text-xs">当前占比</TableHead>
+                      <TableHead className="text-xs">目标</TableHead>
+                      <TableHead className="text-xs">差值</TableHead>
+                      <TableHead className="text-xs">备注</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {items.map((d, i) => {
+                      const diff = d.target_weight != null ? (d.target_weight - d.weight) : null;
+                      return (
+                        <TableRow key={i}>
+                          <TableCell className="text-xs font-semibold">{d.symbol || d.name}</TableCell>
+                          <TableCell className="text-xs font-mono">{d.weight}%</TableCell>
+                          <TableCell className="text-xs font-mono">{d.target_weight != null ? `${d.target_weight}%` : "—"}</TableCell>
+                          <TableCell className="text-xs font-mono">
+                            {diff != null ? (
+                              <span className={diff > 0 ? "text-green-500" : diff < 0 ? "text-red-500" : ""}>
+                                {diff > 0 ? "+" : ""}{diff.toFixed(1)}%
+                              </span>
+                            ) : "—"}
+                          </TableCell>
+                          <TableCell className="text-xs text-muted-foreground">
+                            <ClickablePlaceholder value={d.note || d.category} onSave={() => {}} />
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            );
+          })}
+          {/* Uncategorized */}
+          {groups["其他"].length > 0 && (
+            <div className="bg-card border border-border rounded-xl overflow-hidden">
+              <div className="px-4 py-3 border-b border-border">
+                <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
+                  📋 未分类 · 持仓细分
+                </h3>
+              </div>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="text-xs">标的</TableHead>
+                    <TableHead className="text-xs">当前占比</TableHead>
+                    <TableHead className="text-xs">目标</TableHead>
+                    <TableHead className="text-xs">差值</TableHead>
+                    <TableHead className="text-xs">备注</TableHead>
                   </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
+                </TableHeader>
+                <TableBody>
+                  {groups["其他"].map((d, i) => {
+                    const diff = d.target_weight != null ? (d.target_weight - d.weight) : null;
+                    return (
+                      <TableRow key={i}>
+                        <TableCell className="text-xs font-semibold">{d.symbol || d.name}</TableCell>
+                        <TableCell className="text-xs font-mono">{d.weight}%</TableCell>
+                        <TableCell className="text-xs font-mono">{d.target_weight != null ? `${d.target_weight}%` : "—"}</TableCell>
+                        <TableCell className="text-xs font-mono">
+                          {diff != null ? (
+                            <span className={diff > 0 ? "text-green-500" : diff < 0 ? "text-red-500" : ""}>
+                              {diff > 0 ? "+" : ""}{diff.toFixed(1)}%
+                            </span>
+                          ) : "—"}
+                        </TableCell>
+                        <TableCell className="text-xs text-muted-foreground">
+                          <ClickablePlaceholder value={d.note || d.category} onSave={() => {}} />
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          )}
         </div>
       )}
 
@@ -438,7 +551,7 @@ function AssetMatrixContent({ assetMatrix, pieData, chartData, setAssetMatrix }:
         </div>
       )}
 
-      {!pieData.length && !assetMatrix.length && (
+      {!pieData.length && !assetMatrix.length && !details.length && (
         <p className="text-center text-muted-foreground text-sm py-8">未解析到仓位数据</p>
       )}
     </div>
