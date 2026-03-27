@@ -70,6 +70,36 @@ export type Database = {
           },
         ]
       }
+      parsed_notes: {
+        Row: {
+          created_at: string
+          id: string
+          parsed_json: Json | null
+          parsed_markdown: string
+          source_filename: string | null
+          title: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          parsed_json?: Json | null
+          parsed_markdown: string
+          source_filename?: string | null
+          title?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          parsed_json?: Json | null
+          parsed_markdown?: string
+          source_filename?: string | null
+          title?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
