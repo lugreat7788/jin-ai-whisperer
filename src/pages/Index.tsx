@@ -1,11 +1,12 @@
 import { useRef, useEffect, useState, useCallback, useMemo } from "react";
+import { Link } from "react-router-dom";
 import { useChat } from "@/hooks/use-chat";
 import { useAuth } from "@/hooks/use-auth";
 import { useConversations } from "@/hooks/use-conversations";
 import { ChatMessage } from "@/components/ChatMessage";
 import { ChatInput } from "@/components/ChatInput";
 import { AuthDialog } from "@/components/AuthDialog";
-import { Trash2, TrendingUp, RefreshCw } from "lucide-react";
+import { Trash2, TrendingUp, RefreshCw, ClipboardList } from "lucide-react";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import type { Message } from "@/lib/chat";
 
@@ -187,15 +188,24 @@ const Index = () => {
               </p>
             </div>
           </div>
-          {messages.length > 0 && (
-            <button
-              onClick={handleNewConversation}
-              className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
-              title="新对话"
+          <div className="flex items-center gap-2">
+            <Link
+              to="/note-parser"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
             >
-              <Trash2 className="w-4 h-4" />
-            </button>
-          )}
+              <ClipboardList className="w-3.5 h-3.5" />
+              笔记解析
+            </Link>
+            {messages.length > 0 && (
+              <button
+                onClick={handleNewConversation}
+                className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+                title="新对话"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            )}
+          </div>
         </header>
 
         {/* Messages */}
