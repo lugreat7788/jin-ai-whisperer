@@ -11,7 +11,11 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { TrendingUp, TrendingDown, AlertTriangle, BarChart3, ListOrdered, Activity } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import {
+  TrendingUp, TrendingDown, AlertTriangle, BarChart3,
+  ListOrdered, Activity, Briefcase, Grid3X3, Globe, Pencil, Check, X,
+} from "lucide-react";
 
 const PIE_COLORS = [
   "hsl(var(--primary))",
@@ -24,6 +28,8 @@ const PIE_COLORS = [
   "hsl(var(--muted-foreground))",
 ];
 
+// ── Types ──────────────────────────────────────────────
+
 interface Order {
   id: string;
   symbol: string;
@@ -31,6 +37,24 @@ interface Order {
   price: number;
   status: "PENDING" | "TRIGGERED" | "SUGGESTED";
   note?: string;
+}
+
+interface HoldingSummary {
+  asset: string;
+  weight: string;
+  account_type?: string;
+  cost_range?: string;
+  note?: string;
+}
+
+interface AssetMatrixItem {
+  ticker: string;
+  name?: string;
+  current_pos?: string;
+  cost_range?: string;
+  buy_ladder?: number[];
+  active_orders?: { id: string; price: number; side: string; status: string; note?: string }[];
+  logic_note?: string;
 }
 
 interface PortfolioDetail {
@@ -41,6 +65,13 @@ interface PortfolioDetail {
 }
 
 interface ParsedData {
+  current_session_id?: string;
+  master_portfolio?: {
+    ji_ge_daily_ops?: string[];
+    holdings_summary?: HoldingSummary[];
+    pending_plans?: string[];
+  };
+  asset_matrix?: AssetMatrixItem[];
   orders?: Order[];
   portfolio_chart_data?: {
     index_weight?: number;
@@ -48,6 +79,13 @@ interface ParsedData {
     bond_weight?: number;
     details?: PortfolioDetail[];
   };
+  market_data_supplement?: {
+    vix?: { source?: string; value?: number; five_day_avg?: number; status?: string; impact_note?: string };
+    sp500?: { support?: number[]; action_zone?: number[]; current_drawdown_pct?: string };
+    nasdaq?: { support?: number[]; correction_zone?: string; current_drawdown_pct?: string };
+    fear_greed?: { value?: string; label?: string };
+  };
+  // legacy compat
   market_monitor?: {
     sp500_support?: number | number[];
     sp500_action_zone?: number[] | string;
@@ -75,28 +113,51 @@ const STATUS_LABELS: Record<string, { label: string; variant: "default" | "secon
   SUGGESTED: { label: "建议中", variant: "secondary" },
 };
 
+// ── Editable Cell ──────────────────────────────────────
+
+function EditableCell({ value, onSave, className = "" }: { value: string; onSave: (v: string) => void; className?: string }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value);
+
+  if (!editing) {
+    return (
+      <span className={`group/edit inline-flex items-center gap-1 ${className}`}>
+        {value}
+        <button onClick={() => { setDraft(value); setEditing(true); }} className="opacity-0 group-hover/edit:opacity-60 hover:!opacity-100 transition-opacity">
+          <Pencil className="w-3 h-3" />
+        </button>
+      </span>
+    );
+  }
+
+  return (
+    <span className="inline-flex items-center gap-1">
+      <Input value={draft} onChange={(e) => setDraft(e.target.value)} className="h-6 text-xs w-24 px-1" autoFocus />
+      <button onClick={() => { onSave(draft); setEditing(false); }} className="text-primary"><Check className="w-3 h-3" /></button>
+      <button onClick={() => setEditing(false)} className="text-muted-foreground"><X className="w-3 h-3" /></button>
+    </span>
+  );
+}
+
+// ── Main Dashboard ─────────────────────────────────────
+
 export function ParsedDashboard({ markdown, parsedJson, noteId, userId }: Props) {
   const [orders, setOrders] = useState<Order[]>(parsedJson?.orders || []);
+  const [assetMatrix, setAssetMatrix] = useState<AssetMatrixItem[]>(parsedJson?.asset_matrix || []);
   const data = parsedJson;
 
   useEffect(() => {
     if (parsedJson?.orders) setOrders(parsedJson.orders);
+    if (parsedJson?.asset_matrix) setAssetMatrix(parsedJson.asset_matrix);
   }, [parsedJson]);
 
   // Save orders to DB
   const saveOrdersToDB = async (updatedOrders: Order[]) => {
     if (!noteId || !userId) return;
-    // Delete existing then re-insert
     await (supabase as any).from("parsed_orders").delete().eq("note_id", noteId);
     const rows = updatedOrders.map((o) => ({
-      note_id: noteId,
-      user_id: userId,
-      order_id: o.id,
-      symbol: o.symbol,
-      side: o.side,
-      trigger_price: o.price,
-      status: o.status,
-      notes: o.note || null,
+      note_id: noteId, user_id: userId, order_id: o.id, symbol: o.symbol,
+      side: o.side, trigger_price: o.price, status: o.status, notes: o.note || null,
     }));
     if (rows.length) {
       const { error } = await (supabase as any).from("parsed_orders").insert(rows);
@@ -105,23 +166,23 @@ export function ParsedDashboard({ markdown, parsedJson, noteId, userId }: Props)
   };
 
   const updateOrderStatus = async (orderId: string, newStatus: string) => {
-    const updated = orders.map((o) =>
-      o.id === orderId ? { ...o, status: newStatus as Order["status"] } : o
-    );
+    const updated = orders.map((o) => o.id === orderId ? { ...o, status: newStatus as Order["status"] } : o);
     setOrders(updated);
     await saveOrdersToDB(updated);
     toast.success(`订单 ${orderId} 状态已更新为 ${STATUS_LABELS[newStatus]?.label}`);
   };
 
-  // Build pie chart data with "Other" fill
+  const updateOrderField = (orderId: string, field: keyof Order, value: any) => {
+    setOrders((prev) => prev.map((o) => o.id === orderId ? { ...o, [field]: value } : o));
+  };
+
+  // Pie chart data
   const pieData = (() => {
     const details = data?.portfolio_chart_data?.details || [];
     if (!details.length) return [];
     const total = details.reduce((s, d) => s + (d.weight || 0), 0);
     const items = details.filter((d) => d.symbol !== "OTHER" && d.name !== "Other/未指定");
-    if (total < 100) {
-      items.push({ name: "Other/未指定", weight: Math.round((100 - total) * 100) / 100, category: "其他" });
-    }
+    if (total < 100) items.push({ name: "Other/未指定", weight: Math.round((100 - total) * 100) / 100, category: "其他" });
     return items;
   })();
 
@@ -131,22 +192,98 @@ export function ParsedDashboard({ markdown, parsedJson, noteId, userId }: Props)
     return String(v);
   };
 
+  // Merge market data (new format + legacy)
+  const marketData = data?.market_data_supplement;
+  const legacyMarket = data?.market_monitor;
+
   return (
-    <Tabs defaultValue="dashboard" className="w-full">
-      <TabsList className="w-full grid grid-cols-3 mb-4">
-        <TabsTrigger value="dashboard" className="gap-1.5 text-xs">
-          <BarChart3 className="w-3.5 h-3.5" /> 看板
+    <Tabs defaultValue="master" className="w-full">
+      <TabsList className="w-full grid grid-cols-5 mb-4">
+        <TabsTrigger value="master" className="gap-1 text-[10px] sm:text-xs">
+          <Briefcase className="w-3.5 h-3.5" /> 行动中枢
         </TabsTrigger>
-        <TabsTrigger value="orders" className="gap-1.5 text-xs">
+        <TabsTrigger value="matrix" className="gap-1 text-[10px] sm:text-xs">
+          <Grid3X3 className="w-3.5 h-3.5" /> 仓位矩阵
+        </TabsTrigger>
+        <TabsTrigger value="market" className="gap-1 text-[10px] sm:text-xs">
+          <Globe className="w-3.5 h-3.5" /> 市场环境
+        </TabsTrigger>
+        <TabsTrigger value="orders" className="gap-1 text-[10px] sm:text-xs">
           <ListOrdered className="w-3.5 h-3.5" /> 挂单
         </TabsTrigger>
-        <TabsTrigger value="report" className="gap-1.5 text-xs">
+        <TabsTrigger value="report" className="gap-1 text-[10px] sm:text-xs">
           <Activity className="w-3.5 h-3.5" /> 报告
         </TabsTrigger>
       </TabsList>
 
-      {/* Dashboard Tab */}
-      <TabsContent value="dashboard" className="space-y-4">
+      {/* ── Tab 1: Master Ledger ── */}
+      <TabsContent value="master" className="space-y-4">
+        {/* Daily Ops */}
+        {data?.master_portfolio?.ji_ge_daily_ops?.length ? (
+          <div className="bg-card border border-border rounded-xl p-4">
+            <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
+              <TrendingUp className="w-4 h-4 text-primary" /> 当日操作总结
+            </h3>
+            <ul className="space-y-1.5">
+              {data.master_portfolio.ji_ge_daily_ops.map((op, i) => (
+                <li key={i} className="text-xs text-foreground bg-secondary/30 rounded px-2.5 py-1.5">{op}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        {/* Holdings Summary */}
+        {data?.master_portfolio?.holdings_summary?.length ? (
+          <div className="bg-card border border-border rounded-xl overflow-hidden">
+            <div className="px-4 py-3 border-b border-border">
+              <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
+                <BarChart3 className="w-4 h-4 text-primary" /> 实时持仓状态
+              </h3>
+            </div>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="text-xs">标的</TableHead>
+                  <TableHead className="text-xs">占比</TableHead>
+                  <TableHead className="text-xs">账户</TableHead>
+                  <TableHead className="text-xs">成本区间</TableHead>
+                  <TableHead className="text-xs">备注</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {data.master_portfolio.holdings_summary.map((h, i) => (
+                  <TableRow key={i}>
+                    <TableCell className="text-xs font-semibold">{h.asset}</TableCell>
+                    <TableCell className="text-xs font-mono">
+                      <EditableCell value={h.weight} onSave={(v) => {
+                        const updated = [...(data.master_portfolio?.holdings_summary || [])];
+                        updated[i] = { ...updated[i], weight: v };
+                      }} />
+                    </TableCell>
+                    <TableCell className="text-xs">{h.account_type || "-"}</TableCell>
+                    <TableCell className="text-xs font-mono">{h.cost_range || "-"}</TableCell>
+                    <TableCell className="text-xs text-muted-foreground max-w-[120px] truncate">{h.note || "-"}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        ) : null}
+
+        {/* Pending Plans */}
+        {data?.master_portfolio?.pending_plans?.length ? (
+          <div className="bg-card border border-border rounded-xl p-4">
+            <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
+              📋 待执行计划池
+            </h3>
+            <ul className="space-y-1.5">
+              {data.master_portfolio.pending_plans.map((p, i) => (
+                <li key={i} className="text-xs text-foreground bg-accent/10 rounded px-2.5 py-1.5">{p}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
         {/* Portfolio Pie Chart */}
         {pieData.length > 0 && (
           <div className="bg-card border border-border rounded-xl p-4">
@@ -156,19 +293,9 @@ export function ParsedDashboard({ markdown, parsedJson, noteId, userId }: Props)
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
-                  <Pie
-                    data={pieData}
-                    dataKey="weight"
-                    nameKey="name"
-                    cx="50%"
-                    cy="50%"
-                    outerRadius={90}
-                    label={({ name, weight }) => `${name} ${weight}%`}
-                    labelLine={true}
-                  >
-                    {pieData.map((_, i) => (
-                      <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
-                    ))}
+                  <Pie data={pieData} dataKey="weight" nameKey="name" cx="50%" cy="50%" outerRadius={90}
+                    label={({ name, weight }) => `${name} ${weight}%`} labelLine>
+                    {pieData.map((_, i) => <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}
                   </Pie>
                   <Tooltip formatter={(v: number) => `${v}%`} />
                   <Legend />
@@ -178,44 +305,7 @@ export function ParsedDashboard({ markdown, parsedJson, noteId, userId }: Props)
           </div>
         )}
 
-        {/* Market Monitor */}
-        {data?.market_monitor && (
-          <div className="bg-card border border-border rounded-xl p-4">
-            <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
-              <Activity className="w-4 h-4 text-accent" /> 市场监控
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="bg-secondary/50 rounded-lg p-3">
-                <p className="text-[10px] text-muted-foreground mb-1">S&P 500 支撑位</p>
-                <p className="text-sm font-mono font-semibold text-foreground">
-                  {formatSupport(data.market_monitor.sp500_support)}
-                </p>
-              </div>
-              <div className="bg-secondary/50 rounded-lg p-3">
-                <p className="text-[10px] text-muted-foreground mb-1">S&P 500 加仓区间</p>
-                <p className="text-sm font-mono font-semibold text-foreground">
-                  {formatSupport(data.market_monitor.sp500_action_zone)}
-                </p>
-              </div>
-              <div className="bg-secondary/50 rounded-lg p-3">
-                <p className="text-[10px] text-muted-foreground mb-1">Nasdaq 支撑位</p>
-                <p className="text-sm font-mono font-semibold text-foreground">
-                  {formatSupport(data.market_monitor.nasdaq_support)}
-                </p>
-              </div>
-              <div className="bg-secondary/50 rounded-lg p-3">
-                <p className="text-[10px] text-muted-foreground mb-1 flex items-center gap-1">
-                  <AlertTriangle className="w-3 h-3" /> VIX / 情绪
-                </p>
-                <p className="text-sm font-semibold text-foreground">
-                  {data.market_monitor.vix_info || "N/A"}
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Execution Tracking */}
+        {/* Execution Tracking (legacy compat) */}
         {data?.execution_tracking && (
           <div className="bg-card border border-border rounded-xl p-4">
             <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
@@ -245,9 +335,7 @@ export function ParsedDashboard({ markdown, parsedJson, noteId, userId }: Props)
               {data.execution_tracking.sentiment && (
                 <div>
                   <p className="text-[10px] text-muted-foreground mb-1.5 font-semibold">💭 心态与预期</p>
-                  <p className="text-xs text-foreground bg-secondary/30 rounded px-2 py-1">
-                    {data.execution_tracking.sentiment}
-                  </p>
+                  <p className="text-xs text-foreground bg-secondary/30 rounded px-2 py-1">{data.execution_tracking.sentiment}</p>
                 </div>
               )}
             </div>
@@ -255,7 +343,157 @@ export function ParsedDashboard({ markdown, parsedJson, noteId, userId }: Props)
         )}
       </TabsContent>
 
-      {/* Orders Tab */}
+      {/* ── Tab 2: Asset Matrix ── */}
+      <TabsContent value="matrix" className="space-y-4">
+        {(!assetMatrix || assetMatrix.length === 0) ? (
+          <p className="text-center text-muted-foreground text-sm py-8">未解析到资产矩阵数据</p>
+        ) : assetMatrix.map((asset, idx) => (
+          <div key={idx} className="bg-card border border-border rounded-xl overflow-hidden">
+            <div className="px-4 py-3 border-b border-border flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
+                <span className="font-mono text-primary">{asset.ticker}</span>
+                {asset.name && <span className="text-muted-foreground font-normal">· {asset.name}</span>}
+              </h3>
+              {asset.current_pos && (
+                <Badge variant="outline" className="text-[10px]">持仓 {asset.current_pos}</Badge>
+              )}
+            </div>
+            <div className="p-4 space-y-3">
+              {asset.cost_range && (
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="text-muted-foreground">成本区间:</span>
+                  <EditableCell value={asset.cost_range} onSave={(v) => {
+                    setAssetMatrix((prev) => prev.map((a, i) => i === idx ? { ...a, cost_range: v } : a));
+                  }} className="font-mono" />
+                </div>
+              )}
+              {asset.buy_ladder?.length ? (
+                <div className="flex items-center gap-2 text-xs flex-wrap">
+                  <span className="text-muted-foreground">买入阶梯:</span>
+                  {asset.buy_ladder.map((p, i) => (
+                    <Badge key={i} variant="secondary" className="text-[10px] font-mono">${p}</Badge>
+                  ))}
+                </div>
+              ) : null}
+              {asset.active_orders?.length ? (
+                <div>
+                  <p className="text-[10px] text-muted-foreground mb-1.5 font-semibold">挂单状态</p>
+                  <div className="space-y-1">
+                    {asset.active_orders.map((ao, i) => (
+                      <div key={i} className="flex items-center gap-2 text-xs bg-secondary/30 rounded px-2 py-1">
+                        <span className="font-mono">${ao.price}</span>
+                        <Badge variant={ao.side === "BUY" ? "default" : "destructive"} className="text-[9px]">{ao.side === "BUY" ? "加仓" : "减仓"}</Badge>
+                        <Badge variant={STATUS_LABELS[ao.status]?.variant || "outline"} className="text-[9px]">{STATUS_LABELS[ao.status]?.label || ao.status}</Badge>
+                        {ao.note && <span className="text-muted-foreground truncate">{ao.note}</span>}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+              {asset.logic_note && (
+                <div className="text-xs text-muted-foreground bg-secondary/20 rounded p-2 border-l-2 border-primary/30">
+                  💡 {asset.logic_note}
+                </div>
+              )}
+            </div>
+          </div>
+        ))}
+      </TabsContent>
+
+      {/* ── Tab 3: Market Environment ── */}
+      <TabsContent value="market" className="space-y-4">
+        {/* New format: market_data_supplement */}
+        {marketData && (
+          <div className="space-y-4">
+            {/* VIX & Sentiment */}
+            <div className="bg-card border border-border rounded-xl p-4">
+              <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-accent" /> 情绪监测
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="bg-secondary/50 rounded-lg p-3">
+                  <p className="text-[10px] text-muted-foreground mb-1">VIX</p>
+                  <p className="text-lg font-mono font-bold text-foreground">
+                    {marketData.vix?.value ?? "[待补充]"}
+                  </p>
+                  <p className="text-[10px] text-muted-foreground mt-0.5">
+                    5日均值: {marketData.vix?.five_day_avg ?? "[待补充]"}
+                  </p>
+                  {marketData.vix?.status && (
+                    <Badge variant={marketData.vix.status.includes("Panic") ? "destructive" : "secondary"} className="text-[9px] mt-1">
+                      {marketData.vix.status}
+                    </Badge>
+                  )}
+                </div>
+                <div className="bg-secondary/50 rounded-lg p-3">
+                  <p className="text-[10px] text-muted-foreground mb-1">贪婪恐惧指数</p>
+                  <p className="text-lg font-mono font-bold text-foreground">
+                    {marketData.fear_greed?.value ?? "[待补充]"}
+                  </p>
+                  <p className="text-[10px] text-muted-foreground mt-0.5">
+                    {marketData.fear_greed?.label ?? "[待补充]"}
+                  </p>
+                </div>
+              </div>
+              {marketData.vix?.impact_note && (
+                <p className="text-xs text-muted-foreground mt-3 bg-secondary/20 rounded p-2 border-l-2 border-accent/30">
+                  📊 {marketData.vix.impact_note}
+                </p>
+              )}
+            </div>
+
+            {/* Index Levels */}
+            <div className="bg-card border border-border rounded-xl p-4">
+              <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
+                <Activity className="w-4 h-4 text-primary" /> 指数监控
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="bg-secondary/50 rounded-lg p-3">
+                  <p className="text-[10px] text-muted-foreground mb-1">S&P 500 支撑位</p>
+                  <p className="text-sm font-mono font-semibold text-foreground">{formatSupport(marketData.sp500?.support)}</p>
+                  <p className="text-[10px] text-muted-foreground mt-1">加仓区间: {formatSupport(marketData.sp500?.action_zone)}</p>
+                  <p className="text-[10px] text-muted-foreground">回撤: {marketData.sp500?.current_drawdown_pct ?? "[待补充]"}</p>
+                </div>
+                <div className="bg-secondary/50 rounded-lg p-3">
+                  <p className="text-[10px] text-muted-foreground mb-1">Nasdaq 支撑位</p>
+                  <p className="text-sm font-mono font-semibold text-foreground">{formatSupport(marketData.nasdaq?.support)}</p>
+                  <p className="text-[10px] text-muted-foreground mt-1">修正区: {marketData.nasdaq?.correction_zone ?? "N/A"}</p>
+                  <p className="text-[10px] text-muted-foreground">回撤: {marketData.nasdaq?.current_drawdown_pct ?? "[待补充]"}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Legacy market_monitor fallback */}
+        {!marketData && legacyMarket && (
+          <div className="bg-card border border-border rounded-xl p-4">
+            <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
+              <Activity className="w-4 h-4 text-accent" /> 市场监控
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="bg-secondary/50 rounded-lg p-3">
+                <p className="text-[10px] text-muted-foreground mb-1">S&P 500 支撑位</p>
+                <p className="text-sm font-mono font-semibold text-foreground">{formatSupport(legacyMarket.sp500_support)}</p>
+              </div>
+              <div className="bg-secondary/50 rounded-lg p-3">
+                <p className="text-[10px] text-muted-foreground mb-1">S&P 500 加仓区间</p>
+                <p className="text-sm font-mono font-semibold text-foreground">{formatSupport(legacyMarket.sp500_action_zone)}</p>
+              </div>
+              <div className="bg-secondary/50 rounded-lg p-3">
+                <p className="text-[10px] text-muted-foreground mb-1">Nasdaq 支撑位</p>
+                <p className="text-sm font-mono font-semibold text-foreground">{formatSupport(legacyMarket.nasdaq_support)}</p>
+              </div>
+              <div className="bg-secondary/50 rounded-lg p-3">
+                <p className="text-[10px] text-muted-foreground mb-1 flex items-center gap-1"><AlertTriangle className="w-3 h-3" /> VIX</p>
+                <p className="text-sm font-semibold text-foreground">{legacyMarket.vix_info || "N/A"}</p>
+              </div>
+            </div>
+          </div>
+        )}
+      </TabsContent>
+
+      {/* ── Tab 4: Orders ── */}
       <TabsContent value="orders">
         <div className="bg-card border border-border rounded-xl overflow-hidden">
           <div className="px-4 py-3 border-b border-border flex items-center justify-between">
@@ -282,25 +520,33 @@ export function ParsedDashboard({ markdown, parsedJson, noteId, userId }: Props)
                 {orders.map((o) => (
                   <TableRow key={o.id}>
                     <TableCell className="text-xs font-mono">{o.id}</TableCell>
-                    <TableCell className="text-xs font-semibold">{o.symbol}</TableCell>
-                    <TableCell>
-                      <Badge variant={o.side === "BUY" ? "default" : "destructive"} className="text-[10px]">
-                        {o.side === "BUY" ? (
-                          <><TrendingUp className="w-3 h-3 mr-0.5" /> 加仓</>
-                        ) : (
-                          <><TrendingDown className="w-3 h-3 mr-0.5" /> 减仓</>
-                        )}
-                      </Badge>
+                    <TableCell className="text-xs font-semibold">
+                      <EditableCell value={o.symbol} onSave={(v) => updateOrderField(o.id, "symbol", v)} />
                     </TableCell>
-                    <TableCell className="text-xs font-mono">${o.price}</TableCell>
                     <TableCell>
-                      <Select
-                        value={o.status}
-                        onValueChange={(v) => updateOrderStatus(o.id, v)}
-                      >
-                        <SelectTrigger className="h-7 w-24 text-[10px]">
+                      <Select value={o.side} onValueChange={(v) => updateOrderField(o.id, "side", v)}>
+                        <SelectTrigger className="h-7 w-20 text-[10px]">
                           <SelectValue />
                         </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="BUY" className="text-xs">
+                            <span className="flex items-center gap-1"><TrendingUp className="w-3 h-3" /> 加仓</span>
+                          </SelectItem>
+                          <SelectItem value="SELL" className="text-xs">
+                            <span className="flex items-center gap-1"><TrendingDown className="w-3 h-3" /> 减仓</span>
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </TableCell>
+                    <TableCell className="text-xs font-mono">
+                      <EditableCell value={`$${o.price}`} onSave={(v) => {
+                        const num = parseFloat(v.replace("$", ""));
+                        if (!isNaN(num)) updateOrderField(o.id, "price", num);
+                      }} />
+                    </TableCell>
+                    <TableCell>
+                      <Select value={o.status} onValueChange={(v) => updateOrderStatus(o.id, v)}>
+                        <SelectTrigger className="h-7 w-24 text-[10px]"><SelectValue /></SelectTrigger>
                         <SelectContent>
                           <SelectItem value="PENDING" className="text-xs">待触发</SelectItem>
                           <SelectItem value="TRIGGERED" className="text-xs">已成交</SelectItem>
@@ -317,7 +563,7 @@ export function ParsedDashboard({ markdown, parsedJson, noteId, userId }: Props)
         </div>
       </TabsContent>
 
-      {/* Report Tab */}
+      {/* ── Tab 5: Report ── */}
       <TabsContent value="report">
         <div className="chat-markdown text-sm bg-card border border-border rounded-xl p-5">
           <ReactMarkdown>{markdown}</ReactMarkdown>
