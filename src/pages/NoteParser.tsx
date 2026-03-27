@@ -5,11 +5,12 @@ import { AuthDialog } from "@/components/AuthDialog";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { supabase } from "@/integrations/supabase/client";
 import { streamParseNote } from "@/lib/parse-note";
+import { ParsedDashboard } from "@/components/ParsedDashboard";
 import { toast } from "sonner";
 import ReactMarkdown from "react-markdown";
 import {
   FileText, Upload, Trash2, X, Loader2,
-  ClipboardList, History, ArrowLeft, Save, Image as ImageIcon, TrendingUp,
+  ClipboardList, History, ArrowLeft, Save, TrendingUp,
 } from "lucide-react";
 import type { Attachment } from "@/lib/chat";
 
@@ -30,18 +31,17 @@ export default function NoteParser() {
   const { user, signIn, signUp } = useAuth();
   const [authOpen, setAuthOpen] = useState(false);
 
-  // Upload state
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [textInput, setTextInput] = useState("");
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  // Parsing state
   const [parsing, setParsing] = useState(false);
   const [result, setResult] = useState("");
+  const [parsedJson, setParsedJson] = useState<any>(null);
   const [saving, setSaving] = useState(false);
+  const [savedNoteId, setSavedNoteId] = useState<string | null>(null);
 
-  // History state
   const [view, setView] = useState<"input" | "result" | "history" | "detail">("input");
   const [notes, setNotes] = useState<SavedNote[]>([]);
   const [selectedNote, setSelectedNote] = useState<SavedNote | null>(null);
@@ -69,6 +69,15 @@ export default function NoteParser() {
 
   const removeAtt = (i: number) => setAttachments((p) => p.filter((_, idx) => idx !== i));
 
+  // Extract JSON from streamed markdown
+  const extractJson = (text: string) => {
+    const match = text.match(/```json\s*([\s\S]*?)```/);
+    if (match) {
+      try { return JSON.parse(match[1]); } catch { return null; }
+    }
+    return null;
+  };
+
   const handleParse = useCallback(async () => {
     if (!textInput.trim() && !attachments.length) {
       toast.error("请输入文字或上传文件");
@@ -76,6 +85,8 @@ export default function NoteParser() {
     }
     setParsing(true);
     setResult("");
+    setParsedJson(null);
+    setSavedNoteId(null);
     setView("result");
     let full = "";
     try {
@@ -86,7 +97,11 @@ export default function NoteParser() {
           full += t;
           setResult(full);
         },
-        onDone: () => setParsing(false),
+        onDone: () => {
+          setParsing(false);
+          const json = extractJson(full);
+          if (json) setParsedJson(json);
+        },
         onError: (err) => {
           toast.error(err);
           setParsing(false);
@@ -102,27 +117,37 @@ export default function NoteParser() {
     if (!user || !result) return;
     setSaving(true);
 
-    // Try to extract JSON from result
-    let parsedJson = null;
-    const jsonMatch = result.match(/```json\s*([\s\S]*?)```/);
-    if (jsonMatch) {
-      try { parsedJson = JSON.parse(jsonMatch[1]); } catch { /* ignore */ }
-    }
-
+    const json = extractJson(result);
     const title = attachments[0]?.name || textInput.slice(0, 30) || "投资笔记解析";
 
-    const { error } = await supabase.from("parsed_notes").insert({
+    const { data, error } = await supabase.from("parsed_notes").insert({
       user_id: user.id,
       title,
       source_filename: attachments[0]?.name || null,
-      parsed_json: parsedJson,
+      parsed_json: json,
       parsed_markdown: result,
-    });
+    }).select("id").single();
 
     if (error) {
       toast.error("保存失败");
     } else {
       toast.success("已保存到历史记录");
+      setSavedNoteId(data.id);
+
+      // Also save orders to parsed_orders table
+      if (json?.orders?.length && data.id) {
+        const rows = json.orders.map((o: any) => ({
+          note_id: data.id,
+          user_id: user.id,
+          order_id: o.id || o.order_id || "N/A",
+          symbol: o.symbol,
+          side: o.side,
+          trigger_price: o.price,
+          status: o.status || "PENDING",
+          notes: o.note || null,
+        }));
+        await (supabase as any).from("parsed_orders").insert(rows);
+      }
     }
     setSaving(false);
   };
@@ -159,6 +184,11 @@ export default function NoteParser() {
   const handleAuth = async (email: string, password: string, isSignUp: boolean) => {
     if (isSignUp) await signUp(email, password);
     else await signIn(email, password);
+  };
+
+  // Strip JSON block from markdown for display in report tab
+  const reportMarkdown = (md: string) => {
+    return md.replace(/```json\s*[\s\S]*?```\s*/, "").trim();
   };
 
   return (
@@ -219,7 +249,6 @@ export default function NoteParser() {
                 </p>
               </div>
 
-              {/* Text input */}
               <div>
                 <label className="text-xs text-muted-foreground mb-1.5 block">粘贴投资笔记文字（可选）</label>
                 <textarea
@@ -232,7 +261,6 @@ export default function NoteParser() {
                 />
               </div>
 
-              {/* Upload area */}
               <div
                 onClick={() => {
                   if (!user) { setAuthOpen(true); return; }
@@ -252,7 +280,6 @@ export default function NoteParser() {
               </div>
               <input ref={fileRef} type="file" accept={ACCEPTED} multiple onChange={handleFileSelect} className="hidden" />
 
-              {/* Attachment list */}
               {attachments.length > 0 && (
                 <div className="space-y-2">
                   {attachments.map((att, i) => (
@@ -273,7 +300,6 @@ export default function NoteParser() {
                 </div>
               )}
 
-              {/* Parse button */}
               <button
                 onClick={handleParse}
                 disabled={(!textInput.trim() && !attachments.length) || parsing}
@@ -289,30 +315,40 @@ export default function NoteParser() {
           {view === "result" && (
             <div className="max-w-3xl mx-auto">
               <div className="flex items-center gap-2 mb-4">
-                <button onClick={() => { setView("input"); setResult(""); }} className="p-1.5 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors">
+                <button onClick={() => { setView("input"); setResult(""); setParsedJson(null); }} className="p-1.5 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors">
                   <ArrowLeft className="w-4 h-4" />
                 </button>
                 <h2 className="text-sm font-semibold text-foreground flex-1">解析结果</h2>
                 {result && !parsing && user && (
                   <button
                     onClick={handleSave}
-                    disabled={saving}
+                    disabled={saving || !!savedNoteId}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-40 transition-opacity"
                   >
                     {saving ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
-                    保存
+                    {savedNoteId ? "已保存" : "保存"}
                   </button>
                 )}
               </div>
-              <div className={`chat-markdown text-sm bg-card border border-border rounded-xl p-5 min-h-[200px] ${parsing ? "typing-cursor" : ""}`}>
-                {result ? (
+
+              {parsing && !result && (
+                <div className="flex items-center justify-center h-40">
+                  <Loader2 className="w-6 h-6 animate-spin text-primary" />
+                </div>
+              )}
+
+              {result && !parsing && parsedJson ? (
+                <ParsedDashboard
+                  markdown={reportMarkdown(result)}
+                  parsedJson={parsedJson}
+                  noteId={savedNoteId || undefined}
+                  userId={user?.id}
+                />
+              ) : result ? (
+                <div className={`chat-markdown text-sm bg-card border border-border rounded-xl p-5 min-h-[200px] ${parsing ? "typing-cursor" : ""}`}>
                   <ReactMarkdown>{result}</ReactMarkdown>
-                ) : (
-                  <div className="flex items-center justify-center h-40">
-                    <Loader2 className="w-6 h-6 animate-spin text-primary" />
-                  </div>
-                )}
-              </div>
+                </div>
+              ) : null}
             </div>
           )}
 
@@ -379,9 +415,18 @@ export default function NoteParser() {
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>
-              <div className="chat-markdown text-sm bg-card border border-border rounded-xl p-5">
-                <ReactMarkdown>{selectedNote.parsed_markdown}</ReactMarkdown>
-              </div>
+              {selectedNote.parsed_json ? (
+                <ParsedDashboard
+                  markdown={selectedNote.parsed_markdown.replace(/```json\s*[\s\S]*?```\s*/, "").trim()}
+                  parsedJson={selectedNote.parsed_json}
+                  noteId={selectedNote.id}
+                  userId={user?.id}
+                />
+              ) : (
+                <div className="chat-markdown text-sm bg-card border border-border rounded-xl p-5">
+                  <ReactMarkdown>{selectedNote.parsed_markdown}</ReactMarkdown>
+                </div>
+              )}
             </div>
           )}
         </div>
