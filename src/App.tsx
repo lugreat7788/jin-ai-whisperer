@@ -23,6 +23,7 @@ const App = () => (
             <div className="flex-1 flex flex-col min-w-0">
               <Routes>
                 <Route path="/" element={<Index />} />
+                <Route path="/note-parser" element={<NoteParser />} />
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </div>
