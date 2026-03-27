@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { SidebarWrapper } from "@/components/SidebarWrapper";
 import Index from "./pages/Index.tsx";
+import NoteParser from "./pages/NoteParser.tsx";
 import NotFound from "./pages/NotFound.tsx";
 
 const queryClient = new QueryClient();
@@ -22,6 +23,7 @@ const App = () => (
             <div className="flex-1 flex flex-col min-w-0">
               <Routes>
                 <Route path="/" element={<Index />} />
+                <Route path="/note-parser" element={<NoteParser />} />
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </div>
