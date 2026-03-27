@@ -67,6 +67,7 @@ interface PortfolioDetail {
   weight: number;
   target_weight?: number;
   category?: string;
+  account_type?: string;
   note?: string;
 }
 
