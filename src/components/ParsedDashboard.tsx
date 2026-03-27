@@ -1021,9 +1021,15 @@ export function ParsedDashboard({ markdown, parsedJson, noteId, userId }: Props)
                     <TableCell className="text-xs font-mono">
                       <EditableCell value={h.weight} onSave={() => {}} />
                     </TableCell>
-                    <TableCell className="text-xs">{h.account_type || "-"}</TableCell>
-                    <TableCell className="text-xs font-mono">{h.cost_range || "-"}</TableCell>
-                    <TableCell className="text-xs text-muted-foreground max-w-[120px] truncate">{h.note || "-"}</TableCell>
+                    <TableCell className="text-xs">
+                      <ClickablePlaceholder value={h.account_type} onSave={() => {}} />
+                    </TableCell>
+                    <TableCell className="text-xs font-mono">
+                      <ClickablePlaceholder value={h.cost_range} onSave={() => {}} />
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground max-w-[120px] truncate">
+                      <ClickablePlaceholder value={h.note} onSave={() => {}} />
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
