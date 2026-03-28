@@ -153,13 +153,17 @@ export type Database = {
           account_type: string
           buy_nodes: Json | null
           category: string | null
+          confidence_level: string | null
           cost_basis: string | null
+          cost_history: Json | null
           created_at: string | null
+          holding_logic: string | null
           id: string
           is_negative_cost: boolean | null
           name: string
           notes: string | null
           sell_nodes: Json | null
+          source_date: string | null
           ticker: string
           updated_at: string | null
           user_id: string
@@ -171,13 +175,17 @@ export type Database = {
           account_type: string
           buy_nodes?: Json | null
           category?: string | null
+          confidence_level?: string | null
           cost_basis?: string | null
+          cost_history?: Json | null
           created_at?: string | null
+          holding_logic?: string | null
           id?: string
           is_negative_cost?: boolean | null
           name: string
           notes?: string | null
           sell_nodes?: Json | null
+          source_date?: string | null
           ticker: string
           updated_at?: string | null
           user_id: string
@@ -189,13 +197,17 @@ export type Database = {
           account_type?: string
           buy_nodes?: Json | null
           category?: string | null
+          confidence_level?: string | null
           cost_basis?: string | null
+          cost_history?: Json | null
           created_at?: string | null
+          holding_logic?: string | null
           id?: string
           is_negative_cost?: boolean | null
           name?: string
           notes?: string | null
           sell_nodes?: Json | null
+          source_date?: string | null
           ticker?: string
           updated_at?: string | null
           user_id?: string
