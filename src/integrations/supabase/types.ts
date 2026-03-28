@@ -147,6 +147,63 @@ export type Database = {
           },
         ]
       }
+      portfolio_holdings: {
+        Row: {
+          account_name: string
+          account_type: string
+          buy_nodes: Json | null
+          category: string | null
+          cost_basis: string | null
+          created_at: string | null
+          id: string
+          is_negative_cost: boolean | null
+          name: string
+          notes: string | null
+          sell_nodes: Json | null
+          ticker: string
+          updated_at: string | null
+          user_id: string
+          weight_pct: number | null
+          weight_range: string | null
+        }
+        Insert: {
+          account_name: string
+          account_type: string
+          buy_nodes?: Json | null
+          category?: string | null
+          cost_basis?: string | null
+          created_at?: string | null
+          id?: string
+          is_negative_cost?: boolean | null
+          name: string
+          notes?: string | null
+          sell_nodes?: Json | null
+          ticker: string
+          updated_at?: string | null
+          user_id: string
+          weight_pct?: number | null
+          weight_range?: string | null
+        }
+        Update: {
+          account_name?: string
+          account_type?: string
+          buy_nodes?: Json | null
+          category?: string | null
+          cost_basis?: string | null
+          created_at?: string | null
+          id?: string
+          is_negative_cost?: boolean | null
+          name?: string
+          notes?: string | null
+          sell_nodes?: Json | null
+          ticker?: string
+          updated_at?: string | null
+          user_id?: string
+          weight_pct?: number | null
+          weight_range?: string | null
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
