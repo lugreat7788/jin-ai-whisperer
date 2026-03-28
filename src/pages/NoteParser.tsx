@@ -10,7 +10,7 @@ import { toast } from "sonner";
 import ReactMarkdown from "react-markdown";
 import {
   FileText, Upload, Trash2, X, Loader2,
-  ClipboardList, History, ArrowLeft, Save, TrendingUp,
+  ClipboardList, History, ArrowLeft, Save, TrendingUp, Briefcase,
 } from "lucide-react";
 import type { Attachment } from "@/lib/chat";
 
@@ -213,6 +213,13 @@ export default function NoteParser() {
             >
               <TrendingUp className="w-3.5 h-3.5" />
               投资助手
+            </Link>
+            <Link
+              to="/portfolio"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+            >
+              <Briefcase className="w-3.5 h-3.5" />
+              持仓看板
             </Link>
             {user && (
               <button
