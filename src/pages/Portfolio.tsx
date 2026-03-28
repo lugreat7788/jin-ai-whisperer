@@ -57,6 +57,10 @@ export default function Portfolio() {
       notes: h.notes ?? null,
       category: h.category ?? null,
       is_negative_cost: h.is_negative_cost ?? false,
+      confidence_level: h.confidence_level ?? "unknown",
+      source_date: h.source_date ?? null,
+      holding_logic: h.holding_logic ?? null,
+      cost_history: h.cost_history ? JSON.stringify(h.cost_history) : "[]",
     }));
 
     const { data, error } = await (supabase as any)
