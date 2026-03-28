@@ -6,7 +6,7 @@ import { useConversations } from "@/hooks/use-conversations";
 import { ChatMessage } from "@/components/ChatMessage";
 import { ChatInput } from "@/components/ChatInput";
 import { AuthDialog } from "@/components/AuthDialog";
-import { Trash2, TrendingUp, RefreshCw, ClipboardList } from "lucide-react";
+import { Trash2, TrendingUp, RefreshCw, ClipboardList, Briefcase } from "lucide-react";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { AdvisoryTemplate } from "@/components/AdvisoryTemplate";
 import type { Message } from "@/lib/chat";
@@ -191,6 +191,13 @@ const Index = () => {
           </div>
           <div className="flex items-center gap-2">
             <AdvisoryTemplate onInsertTemplate={(text) => send(text)} />
+            <Link
+              to="/portfolio"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+            >
+              <Briefcase className="w-3.5 h-3.5" />
+              持仓看板
+            </Link>
             <Link
               to="/note-parser"
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
