@@ -38,6 +38,57 @@ export type Database = {
         }
         Relationships: []
       }
+      import_logs: {
+        Row: {
+          article_date: string | null
+          article_title: string | null
+          changes: Json | null
+          created_at: string
+          id: string
+          import_type: string
+          is_undone: boolean | null
+          source_filename: string | null
+          stats_conflict: number | null
+          stats_new: number | null
+          stats_skipped: number | null
+          stats_updated: number | null
+          undo_at: string | null
+          user_id: string
+        }
+        Insert: {
+          article_date?: string | null
+          article_title?: string | null
+          changes?: Json | null
+          created_at?: string
+          id?: string
+          import_type?: string
+          is_undone?: boolean | null
+          source_filename?: string | null
+          stats_conflict?: number | null
+          stats_new?: number | null
+          stats_skipped?: number | null
+          stats_updated?: number | null
+          undo_at?: string | null
+          user_id: string
+        }
+        Update: {
+          article_date?: string | null
+          article_title?: string | null
+          changes?: Json | null
+          created_at?: string
+          id?: string
+          import_type?: string
+          is_undone?: boolean | null
+          source_filename?: string | null
+          stats_conflict?: number | null
+          stats_new?: number | null
+          stats_skipped?: number | null
+          stats_updated?: number | null
+          undo_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       messages: {
         Row: {
           content: string
@@ -156,14 +207,22 @@ export type Database = {
           confidence_level: string | null
           cost_basis: string | null
           cost_history: Json | null
+          cost_status: string | null
           created_at: string | null
+          data_type: string | null
           holding_logic: string | null
           id: string
           is_negative_cost: boolean | null
+          manual_note: string | null
+          manual_override: boolean | null
           name: string
           notes: string | null
+          position_pct_range: Json | null
           sell_nodes: Json | null
+          source_article_index: number | null
           source_date: string | null
+          source_text: string | null
+          status: string | null
           ticker: string
           updated_at: string | null
           user_id: string
@@ -178,14 +237,22 @@ export type Database = {
           confidence_level?: string | null
           cost_basis?: string | null
           cost_history?: Json | null
+          cost_status?: string | null
           created_at?: string | null
+          data_type?: string | null
           holding_logic?: string | null
           id?: string
           is_negative_cost?: boolean | null
+          manual_note?: string | null
+          manual_override?: boolean | null
           name: string
           notes?: string | null
+          position_pct_range?: Json | null
           sell_nodes?: Json | null
+          source_article_index?: number | null
           source_date?: string | null
+          source_text?: string | null
+          status?: string | null
           ticker: string
           updated_at?: string | null
           user_id: string
@@ -200,14 +267,22 @@ export type Database = {
           confidence_level?: string | null
           cost_basis?: string | null
           cost_history?: Json | null
+          cost_status?: string | null
           created_at?: string | null
+          data_type?: string | null
           holding_logic?: string | null
           id?: string
           is_negative_cost?: boolean | null
+          manual_note?: string | null
+          manual_override?: boolean | null
           name?: string
           notes?: string | null
+          position_pct_range?: Json | null
           sell_nodes?: Json | null
+          source_article_index?: number | null
           source_date?: string | null
+          source_text?: string | null
+          status?: string | null
           ticker?: string
           updated_at?: string | null
           user_id?: string
