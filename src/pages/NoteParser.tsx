@@ -549,6 +549,21 @@ export default function NoteParser() {
                 </div>
               )}
 
+              {/* Import Review Card */}
+              {showImportReview && (
+                <div className="mb-4">
+                  <ImportReviewCard
+                    changes={importChanges}
+                    warnings={importWarnings}
+                    articleTitle={attachments[0]?.name || textInput.slice(0, 30) || "投资笔记"}
+                    articleDate={importArticleDate}
+                    mode="quick"
+                    onSubmit={handleSubmitImport}
+                    onCancel={() => setShowImportReview(false)}
+                  />
+                </div>
+              )}
+
               {result && !parsing && parsedJson ? (
                 <ParsedDashboard
                   markdown={reportMarkdown(result)}
