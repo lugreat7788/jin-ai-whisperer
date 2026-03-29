@@ -50,6 +50,12 @@ export default function NoteParser() {
   const [selectedNote, setSelectedNote] = useState<SavedNote | null>(null);
   const [loadingHistory, setLoadingHistory] = useState(false);
 
+  // Import to portfolio state
+  const [showImportReview, setShowImportReview] = useState(false);
+  const [importChanges, setImportChanges] = useState<ImportChange[]>([]);
+  const [importWarnings, setImportWarnings] = useState<any[]>([]);
+  const [importArticleDate, setImportArticleDate] = useState<string>("");
+
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files?.length) return;
