@@ -347,7 +347,7 @@ export default function NoteParser() {
     setShowImportReview(false);
   };
 
-
+  const loadHistory = async () => {
     if (!user) return;
     setLoadingHistory(true);
     const { data, error } = await supabase
