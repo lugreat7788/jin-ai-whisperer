@@ -6,11 +6,14 @@ import { SidebarTrigger } from "@/components/ui/sidebar";
 import { supabase } from "@/integrations/supabase/client";
 import { streamParseNote } from "@/lib/parse-note";
 import { ParsedDashboard } from "@/components/ParsedDashboard";
+import { ImportReviewCard } from "@/components/ImportReviewCard";
+import { computeChanges, runQualityChecks, buildHistoryEntry } from "@/lib/portfolio-merge";
+import type { ImportChange } from "@/lib/portfolio-merge";
 import { toast } from "sonner";
 import ReactMarkdown from "react-markdown";
 import {
   FileText, Upload, Trash2, X, Loader2,
-  ClipboardList, History, ArrowLeft, Save, TrendingUp, Briefcase,
+  ClipboardList, History, ArrowLeft, Save, TrendingUp, Briefcase, Download,
 } from "lucide-react";
 import type { Attachment } from "@/lib/chat";
 
@@ -46,6 +49,12 @@ export default function NoteParser() {
   const [notes, setNotes] = useState<SavedNote[]>([]);
   const [selectedNote, setSelectedNote] = useState<SavedNote | null>(null);
   const [loadingHistory, setLoadingHistory] = useState(false);
+
+  // Import to portfolio state
+  const [showImportReview, setShowImportReview] = useState(false);
+  const [importChanges, setImportChanges] = useState<ImportChange[]>([]);
+  const [importWarnings, setImportWarnings] = useState<any[]>([]);
+  const [importArticleDate, setImportArticleDate] = useState<string>("");
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
@@ -150,6 +159,192 @@ export default function NoteParser() {
       }
     }
     setSaving(false);
+  };
+
+  // ── Import to Portfolio flow ──
+  const handleImportToPortfolio = async () => {
+    if (!user || !parsedJson) return;
+
+    // Load existing holdings
+    const { data: existingHoldings } = await (supabase as any)
+      .from("portfolio_holdings")
+      .select("*")
+      .eq("user_id", user.id);
+
+    if (!existingHoldings) {
+      toast.error("无法加载现有持仓数据");
+      return;
+    }
+
+    // Extract portfolio items from parsed JSON
+    const items: Record<string, any>[] = [];
+
+    // From asset_matrix
+    if (parsedJson.asset_matrix) {
+      for (const am of parsedJson.asset_matrix) {
+        items.push({
+          ticker: am.ticker,
+          name: am.name,
+          position_pct: parseFloat(String(am.current_pos).replace("%", "")) || undefined,
+          cost_basis: am.cost_range,
+          buy_nodes: am.buy_ladder,
+          sell_nodes: am.active_orders?.filter((o: any) => o.side === "SELL").map((o: any) => o.price),
+          source_text: am.logic_note,
+          account_name: am.account_name || "个人账户",
+        });
+      }
+    }
+
+    // From portfolio_chart_data.details
+    if (parsedJson.portfolio_chart_data?.details) {
+      for (const d of parsedJson.portfolio_chart_data.details) {
+        if (d.symbol === "OTHER") continue;
+        const existing = items.find(i => i.ticker === d.symbol);
+        if (!existing) {
+          items.push({
+            ticker: d.symbol,
+            name: d.name,
+            position_pct: d.weight,
+            category: d.category,
+            account_name: d.account_type || "个人账户",
+          });
+        }
+      }
+    }
+
+    // From holdings_summary
+    if (parsedJson.master_portfolio?.holdings_summary) {
+      for (const h of parsedJson.master_portfolio.holdings_summary) {
+        const ticker = (h.asset || "").toUpperCase();
+        const existing = items.find(i => i.ticker === ticker);
+        if (!existing && ticker) {
+          items.push({
+            ticker,
+            position_pct: parseFloat(String(h.weight).replace("%", "")) || undefined,
+            cost_basis: h.cost_range,
+            account_name: h.account_type || "个人账户",
+          });
+        }
+      }
+    }
+
+    if (items.length === 0) {
+      toast.info("未检测到可导入的持仓数据");
+      return;
+    }
+
+    // Detect article date
+    const articleDate = parsedJson.current_session_id?.replace(/_\d+$/, "").replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3")
+      || new Date().toISOString().slice(0, 10);
+    setImportArticleDate(articleDate);
+
+    // Compute changes and quality warnings
+    const changes = computeChanges(items, existingHoldings, articleDate);
+    const warnings = runQualityChecks(items, existingHoldings, articleDate);
+
+    setImportChanges(changes);
+    setImportWarnings(warnings);
+    setShowImportReview(true);
+  };
+
+  const handleSubmitImport = async (accepted: ImportChange[]) => {
+    if (!user) return;
+
+    let statsNew = 0, statsUpdated = 0, statsSkipped = 0;
+    const changeLog: any[] = [];
+
+    for (const change of accepted) {
+      if (change.type === "new") {
+        const row: any = {
+          user_id: user.id,
+          account_name: change.account_name,
+          account_type: change.account_name === "个人账户" ? "进取型" : change.account_name === "家庭账户" ? "稳健型" : change.account_name === "长期账户" ? "防守型" : "建仓中",
+          ticker: change.ticker,
+          name: change.name || change.ticker,
+          weight_pct: change.fullNew?.position_pct || null,
+          cost_basis: change.fullNew?.cost_basis || null,
+          buy_nodes: JSON.stringify(change.fullNew?.buy_nodes || []),
+          sell_nodes: JSON.stringify(change.fullNew?.sell_nodes || []),
+          category: change.fullNew?.category || change.fullNew?.sector || null,
+          confidence_level: change.confidence || "medium",
+          source_date: change.sourceDate,
+          source_text: change.sourceText,
+          cost_history: JSON.stringify([]),
+        };
+
+        const { error } = await (supabase as any).from("portfolio_holdings").insert(row);
+        if (!error) {
+          statsNew++;
+          changeLog.push({ type: "new", ticker: change.ticker, name: change.name });
+        }
+      } else if (change.type === "update" || change.type === "conflict") {
+        if (!change.existingId || !change.field) continue;
+        const val = change.resolution === "manual" ? change.manualValue : change.newValue;
+        const historyEntry = buildHistoryEntry(change.field, change.oldValue, val, change.sourceDate || "", "article_import");
+
+        // Get existing history
+        const existing = change.fullExisting;
+        const existHistory = existing?.cost_history
+          ? (typeof existing.cost_history === "string" ? JSON.parse(existing.cost_history) : existing.cost_history)
+          : [];
+
+        const updates: any = {
+          [change.field]: change.field === "buy_nodes" || change.field === "sell_nodes" ? JSON.stringify(val) : val,
+          source_date: change.sourceDate,
+          updated_at: new Date().toISOString(),
+          cost_history: JSON.stringify([...existHistory, historyEntry]),
+        };
+
+        const { error } = await (supabase as any)
+          .from("portfolio_holdings")
+          .update(updates)
+          .eq("id", change.existingId);
+
+        if (!error) {
+          statsUpdated++;
+          changeLog.push({ type: "update", ticker: change.ticker, field: change.field, oldValue: change.oldValue, newValue: val });
+        }
+      } else if (change.type === "backfill" && change.existingId) {
+        // Insert into history only
+        const existing = change.fullExisting;
+        const existHistory = existing?.cost_history
+          ? (typeof existing.cost_history === "string" ? JSON.parse(existing.cost_history) : existing.cost_history)
+          : [];
+        const entry = {
+          date: change.sourceDate,
+          source: "article_backfill",
+          action: "历史回填",
+          change_reason: "补录历史数据",
+          updated_by: "article_import",
+        };
+
+        await (supabase as any)
+          .from("portfolio_holdings")
+          .update({ cost_history: JSON.stringify([...existHistory, entry]) })
+          .eq("id", change.existingId);
+
+        statsUpdated++;
+        changeLog.push({ type: "backfill", ticker: change.ticker, sourceDate: change.sourceDate });
+      } else {
+        statsSkipped++;
+      }
+    }
+
+    // Save import log
+    await (supabase as any).from("import_logs").insert({
+      user_id: user.id,
+      article_date: importArticleDate,
+      article_title: attachments[0]?.name || textInput.slice(0, 30) || "投资笔记",
+      import_type: "single",
+      stats_new: statsNew,
+      stats_updated: statsUpdated,
+      stats_skipped: statsSkipped,
+      stats_conflict: accepted.filter(c => c.type === "conflict").length,
+      changes: changeLog,
+    });
+
+    toast.success(`导入完成：新增 ${statsNew}，更新 ${statsUpdated}，跳过 ${statsSkipped}`);
+    setShowImportReview(false);
   };
 
   const loadHistory = async () => {
@@ -327,20 +522,45 @@ export default function NoteParser() {
                 </button>
                 <h2 className="text-sm font-semibold text-foreground flex-1">解析结果</h2>
                 {result && !parsing && user && (
-                  <button
-                    onClick={handleSave}
-                    disabled={saving || !!savedNoteId}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-40 transition-opacity"
-                  >
-                    {saving ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
-                    {savedNoteId ? "已保存" : "保存"}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {parsedJson && (
+                      <button
+                        onClick={handleImportToPortfolio}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs bg-accent text-accent-foreground hover:opacity-90 transition-opacity"
+                      >
+                        <Download className="w-3 h-3" /> 导入持仓
+                      </button>
+                    )}
+                    <button
+                      onClick={handleSave}
+                      disabled={saving || !!savedNoteId}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-40 transition-opacity"
+                    >
+                      {saving ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
+                      {savedNoteId ? "已保存" : "保存"}
+                    </button>
+                  </div>
                 )}
               </div>
 
               {parsing && !result && (
                 <div className="flex items-center justify-center h-40">
                   <Loader2 className="w-6 h-6 animate-spin text-primary" />
+                </div>
+              )}
+
+              {/* Import Review Card */}
+              {showImportReview && (
+                <div className="mb-4">
+                  <ImportReviewCard
+                    changes={importChanges}
+                    warnings={importWarnings}
+                    articleTitle={attachments[0]?.name || textInput.slice(0, 30) || "投资笔记"}
+                    articleDate={importArticleDate}
+                    mode="quick"
+                    onSubmit={handleSubmitImport}
+                    onCancel={() => setShowImportReview(false)}
+                  />
                 </div>
               )}
 
