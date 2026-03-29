@@ -522,14 +522,24 @@ export default function NoteParser() {
                 </button>
                 <h2 className="text-sm font-semibold text-foreground flex-1">解析结果</h2>
                 {result && !parsing && user && (
-                  <button
-                    onClick={handleSave}
-                    disabled={saving || !!savedNoteId}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-40 transition-opacity"
-                  >
-                    {saving ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
-                    {savedNoteId ? "已保存" : "保存"}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {parsedJson && (
+                      <button
+                        onClick={handleImportToPortfolio}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs bg-accent text-accent-foreground hover:opacity-90 transition-opacity"
+                      >
+                        <Download className="w-3 h-3" /> 导入持仓
+                      </button>
+                    )}
+                    <button
+                      onClick={handleSave}
+                      disabled={saving || !!savedNoteId}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-40 transition-opacity"
+                    >
+                      {saving ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
+                      {savedNoteId ? "已保存" : "保存"}
+                    </button>
+                  </div>
                 )}
               </div>
 
