@@ -6,11 +6,14 @@ import { SidebarTrigger } from "@/components/ui/sidebar";
 import { supabase } from "@/integrations/supabase/client";
 import { streamParseNote } from "@/lib/parse-note";
 import { ParsedDashboard } from "@/components/ParsedDashboard";
+import { ImportReviewCard } from "@/components/ImportReviewCard";
+import { computeChanges, runQualityChecks, buildHistoryEntry } from "@/lib/portfolio-merge";
+import type { ImportChange } from "@/lib/portfolio-merge";
 import { toast } from "sonner";
 import ReactMarkdown from "react-markdown";
 import {
   FileText, Upload, Trash2, X, Loader2,
-  ClipboardList, History, ArrowLeft, Save, TrendingUp, Briefcase,
+  ClipboardList, History, ArrowLeft, Save, TrendingUp, Briefcase, Download,
 } from "lucide-react";
 import type { Attachment } from "@/lib/chat";
 
