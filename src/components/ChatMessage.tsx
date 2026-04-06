@@ -1,6 +1,7 @@
+import { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { Message } from "@/lib/chat";
-import { User, Bot, FileText, ExternalLink } from "lucide-react";
+import { User, Bot, FileText, ExternalLink, Copy, Check } from "lucide-react";
 
 interface ChatMessageProps {
   message: Message;
@@ -9,16 +10,23 @@ interface ChatMessageProps {
 
 export function ChatMessage({ message, isStreaming }: ChatMessageProps) {
   const isUser = message.role === "user";
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = () => {
+    navigator.clipboard.writeText(message.content);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
 
   return (
-    <div className={`flex gap-3 ${isUser ? "justify-end" : "justify-start"}`}>
+    <div className={`flex gap-3 ${isUser ? "justify-end" : "justify-start"} group`}>
       {!isUser && (
         <div className="flex-shrink-0 w-8 h-8 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center mt-1">
           <Bot className="w-4 h-4 text-primary" />
         </div>
       )}
       <div
-        className={`max-w-[80%] rounded-2xl px-4 py-3 ${
+        className={`max-w-[80%] rounded-2xl px-4 py-3 relative ${
           isUser
             ? "bg-primary text-primary-foreground rounded-br-md"
             : "bg-card border border-border rounded-bl-md"
@@ -66,6 +74,21 @@ export function ChatMessage({ message, isStreaming }: ChatMessageProps) {
           <div className={`chat-markdown text-sm ${isStreaming ? "typing-cursor" : ""}`}>
             <ReactMarkdown>{message.content}</ReactMarkdown>
           </div>
+        )}
+
+        {/* Copy button for assistant messages */}
+        {!isUser && !isStreaming && message.content && (
+          <button
+            onClick={handleCopy}
+            className="absolute -bottom-3 right-2 flex items-center gap-1 px-2 py-0.5 rounded-md bg-secondary border border-border text-[10px] text-muted-foreground hover:text-foreground transition-all opacity-0 group-hover:opacity-100"
+            title="复制内容"
+          >
+            {copied ? (
+              <><Check className="w-3 h-3 text-primary" /><span className="text-primary">已复制</span></>
+            ) : (
+              <><Copy className="w-3 h-3" />复制</>
+            )}
+          </button>
         )}
       </div>
       {isUser && (

@@ -189,21 +189,21 @@ const Index = () => {
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             <AdvisoryTemplate onInsertTemplate={(text) => send(text)} />
             <Link
               to="/portfolio"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
             >
               <Briefcase className="w-3.5 h-3.5" />
-              持仓看板
+              <span className="hidden sm:inline">持仓看板</span>
             </Link>
             <Link
               to="/note-parser"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
             >
               <ClipboardList className="w-3.5 h-3.5" />
-              笔记解析
+              <span className="hidden sm:inline">笔记解析</span>
             </Link>
             {messages.length > 0 && (
               <button
@@ -224,17 +224,17 @@ const Index = () => {
         >
           {messages.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full text-center px-4">
-              <div className="w-16 h-16 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center mb-6">
+              <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-primary/20 to-primary/5 border border-primary/20 flex items-center justify-center mb-5 shadow-[0_0_24px_hsl(38_72%_55%/0.12)]">
                 <TrendingUp className="w-8 h-8 text-primary" />
               </div>
               <h2 className="text-xl font-display font-semibold text-foreground mb-2">
                 永不满仓，永远给自己留机会
               </h2>
-              <p className="text-sm text-muted-foreground mb-8 max-w-md leading-relaxed">
-                基于金渐成312篇原创文章的投资智慧，涵盖金字塔加仓、倒金字塔减仓、做T降成本等完整操作体系。
+              <p className="text-sm text-muted-foreground mb-8 max-w-sm leading-relaxed">
+                基于金渐成 312 篇原创文章，涵盖金字塔加仓、做T降成本等完整操作体系
               </p>
-              <div className="w-full max-w-md">
-                <div className="flex items-center justify-between mb-2">
+              <div className="w-full max-w-lg">
+                <div className="flex items-center justify-between mb-3">
                   <span className="text-xs text-muted-foreground">试试问我：</span>
                   <button
                     onClick={refreshPrompts}
@@ -244,15 +244,15 @@ const Index = () => {
                     换一批
                   </button>
                 </div>
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {randomPrompts.map(({ category, prompt }) => (
                     <button
                       key={prompt}
                       onClick={() => send(prompt)}
-                      className="text-left px-3 py-3 rounded-xl bg-card border border-border hover:border-primary/30 hover:bg-card/80 text-secondary-foreground transition-all group"
+                      className="text-left px-3.5 py-3 rounded-xl bg-card border border-border hover:border-primary/40 hover:bg-primary/5 text-secondary-foreground transition-all duration-200 group"
                     >
-                      <span className="text-[10px] text-primary/70 group-hover:text-primary transition-colors">{category}</span>
-                      <p className="text-xs mt-0.5 leading-relaxed">{prompt}</p>
+                      <span className="text-[10px] font-medium text-primary/60 group-hover:text-primary/80 transition-colors block mb-1">{category}</span>
+                      <p className="text-xs leading-relaxed text-foreground/80 group-hover:text-foreground transition-colors">{prompt}</p>
                     </button>
                   ))}
                 </div>

@@ -1,5 +1,5 @@
-import { useState, useRef, FormEvent, KeyboardEvent } from "react";
-import { Send, Paperclip, X, FileText, Image as ImageIcon } from "lucide-react";
+import { useState, useRef, useEffect, FormEvent, KeyboardEvent } from "react";
+import { Send, Paperclip, X, FileText } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import type { Attachment } from "@/lib/chat";
@@ -18,6 +18,15 @@ export function ChatInput({ onSend, isLoading, userId }: ChatInputProps) {
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // Auto-resize textarea as content grows
+  useEffect(() => {
+    const ta = textareaRef.current;
+    if (!ta) return;
+    ta.style.height = "auto";
+    ta.style.height = Math.min(ta.scrollHeight, 128) + "px";
+  }, [input]);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -25,6 +34,10 @@ export function ChatInput({ onSend, isLoading, userId }: ChatInputProps) {
     onSend(input, attachments.length > 0 ? attachments : undefined);
     setInput("");
     setAttachments([]);
+    // Reset textarea height
+    if (textareaRef.current) {
+      textareaRef.current.style.height = "auto";
+    }
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -148,12 +161,13 @@ export function ChatInput({ onSend, isLoading, userId }: ChatInputProps) {
         />
 
         <textarea
+          ref={textareaRef}
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
           placeholder={attachments.length > 0 ? "描述一下你想问的…" : "问我关于美股投资的问题…"}
           rows={1}
-          className="flex-1 bg-transparent border-none outline-none resize-none text-sm text-foreground placeholder:text-muted-foreground px-2 py-1.5 max-h-32 min-h-[36px]"
+          className="flex-1 bg-transparent border-none outline-none resize-none text-sm text-foreground placeholder:text-muted-foreground px-2 py-1.5 max-h-32 min-h-[36px] overflow-y-auto"
           style={{ fontFamily: "var(--font-body)" }}
         />
         <button
@@ -164,9 +178,14 @@ export function ChatInput({ onSend, isLoading, userId }: ChatInputProps) {
           <Send className="w-4 h-4" />
         </button>
       </div>
-      <p className="text-[10px] text-muted-foreground text-center mt-2 opacity-60">
-        所有分析仅供参考，不构成投资建议。投资有风险，入市需谨慎。
-      </p>
+      <div className="flex items-center justify-between mt-2 px-0.5">
+        <span className="text-[10px] text-muted-foreground opacity-50">
+          Enter 发送 · Shift+Enter 换行
+        </span>
+        <span className="text-[10px] text-muted-foreground opacity-50">
+          仅供参考，不构成投资建议
+        </span>
+      </div>
     </form>
   );
 }
